@@ -18,8 +18,12 @@ function Mini_addons_INV_ICON_USE(mini_addons)
         local inv_item = inv_item_list:GetItemByGuid(guid)
         local item_obj = GetIES(inv_item:GetObject())
         for _, coin_id in ipairs(COIN_ITEM) do
-            if item_obj.ClassID == coin_id then
-                item.UseByGUID(guid)
+            -- 鍵を掛けたコインは使わない。INV_ICON_USE に渡すと 0.5 秒ごとに
+            -- 「ロックされています」が出続けるので、渡す前に飛ばす
+            if item_obj.ClassID == coin_id and inv_item.isLockState ~= true then
+                -- item.UseByGUID を直に呼ばず、右クリックと同じ INV_ICON_USE を通す
+                -- (HP・クールタイムの判定を素に任せる)
+                INV_ICON_USE(inv_item)
                 -- ログイン直後の「サーバーから応答を受けられませんでした(38)」の切り分け用
                 core_g.vlog("mini_addons: コインを自動で使った %s (ClassID=%d)", tostring(item_obj.ClassName),
                             item_obj.ClassID)

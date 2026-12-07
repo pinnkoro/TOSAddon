@@ -240,23 +240,34 @@ function Ancient_auto_set_card_change(priset_frame, ctrl)
     priset_frame:RunUpdateScript("Ancient_auto_set_put_card_slot", 0.3)
 end
 
+-- 1 枠ぶんの入れ替え。ReqSwapAncientCard を直に呼ばず、素の入口 REQUEST_SWAP_ANCIENT_CARD
+-- (ancient_card_list.lua)を通して、空き枠("None")・同じカード・使えないマップの判定を素に任せる。
+-- 素は手持ちに無い guid を渡すと fromCard が nil で落ちるので、そこだけ先に弾く。
+-- 送ったら true を返す
+function Ancient_auto_set_swap(guid, slot)
+    if guid == nil or guid == "None" then
+        return false
+    end
+    local current = session.ancient.GetAncientCardBySlot(slot)
+    if current and current:GetGuid() == guid then
+        return false
+    end
+    if not session.ancient.GetAncientCardByGuid(guid) then
+        g.vlog("ancient_auto_set: 手持ちに無いカードなので入れ替えない guid=%s slot=%d", tostring(guid), slot)
+        return false
+    end
+    g.vlog("ancient_auto_set: 入れ替える guid=%s slot=%d", tostring(guid), slot)
+    REQUEST_SWAP_ANCIENT_CARD(nil, guid, slot)
+    return true
+end
+
 function Ancient_auto_set_put_card_slot(priset_frame)
     local tab_index = priset_frame:GetUserIValue("TAB_INDEX")
     local slot_index = priset_frame:GetUserIValue("SLOT_INDEX")
     local target_guid = g.ancient_auto_set_settings.priset[tostring(tab_index)][tostring(slot_index)]
     if slot_index <= 3 then
-        if target_guid then
-            local card = session.ancient.GetAncientCardBySlot(g.slot_index)
-            if card then
-                local guid = card:GetGuid()
-                if target_guid ~= guid then
-                    ReqSwapAncientCard(target_guid, slot_index)
-                    imcSound.PlaySoundEvent("sys_card_battle_rival_slot_show")
-                end
-            else
-                ReqSwapAncientCard(target_guid, slot_index)
-                imcSound.PlaySoundEvent("sys_card_battle_rival_slot_show")
-            end
+        if Ancient_auto_set_swap(target_guid, slot_index) then
+            imcSound.PlaySoundEvent("sys_card_battle_rival_slot_show")
         end
         priset_frame:SetUserValue("SLOT_INDEX", slot_index + 1)
         return 1
@@ -302,7 +313,7 @@ end
 function Ancient_auto_set_delete_data(parent, ctrl, str, num)
     local to_index = ctrl:GetUserIValue("INDEX")
     local priset_frame = parent:GetTopParentFrame()
-    local tab = GET_CHILD(frame, "tab")
+    local tab = GET_CHILD(priset_frame, "tab")
     AUTO_CAST(tab)
     local tab_index = tab:GetSelectItemIndex()
     if not (g.ancient_auto_set_settings.priset and g.ancient_auto_set_settings.priset[tostring(tab_index)]) then
@@ -426,13 +437,7 @@ function Ancient_auto_set_change_set(_nexus_addons_p, ancient_auto_set_timer)
     local index = _nexus_addons_p:GetUserIValue("ANCIENT_INDEX")
     if index <= 3 then
         local card_guid = g.ancient_auto_set_settings[g.cid].guids[index + 1][1]
-        if card_guid then
-            local card = session.ancient.GetAncientCardBySlot(index)
-            local current_guid = card and card:GetGuid() or nil
-            if card_guid ~= current_guid then
-                ReqSwapAncientCard(card_guid, index)
-            end
-        end
+        Ancient_auto_set_swap(card_guid, index)
         _nexus_addons_p:SetUserValue("ANCIENT_INDEX", index + 1)
         return 1
     end

@@ -64,6 +64,9 @@ g._nexus_addons_p = {{
 }, {
     key = "ancient_auto_set",
     category = "gear",
+    updated = g.VER_NEXT,
+    updated_note_jp = "アシスターの入れ替えを素の入れ替えと同じ判定に通すようにしました。空いた枠の入れ替えを送っていたのと、プリセットの枠を消すと止まっていたのを直しました",
+    updated_note_en = "Assister swaps now go through the game's own swap checks. Fixed sending swaps for empty slots and an error when clearing a preset slot",
     data = {
         use = 0,
         name = "Ancient Auto Set",
@@ -360,9 +363,9 @@ g._nexus_addons_p = {{
 }, {
     key = "lets_go_home",
     category = "char",
-    updated = "2.24.0",
-    updated_note_jp = "使うクエストワープをキャラごとに選べるようにしました(設定の「クエストワープ」)。ホームタウンへ今ワープできるクエストがすべて並び、選んだものが使えなくなったら残っているものを使います",
-    updated_note_en = "You can now choose the quest warp per character (Quest warp in the settings). Every quest that can warp to the hometown now is listed; if the chosen one is no longer usable, a remaining one is used",
+    updated = g.VER_NEXT,
+    updated_note_jp = "トークンが無いときにトークンワープの要求を送っていたのを直しました。トークンが無ければワープスクロールを使います",
+    updated_note_en = "Fixed sending a token warp request without a token. Without a token, the warp scroll is used",
     data = {
         use = 0,
         name = "Lets Go Home",
@@ -654,9 +657,9 @@ g._nexus_addons_p = {{
     key = "mini_addons",
     category = "misc",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = "2.27.0",
-    updated_note_jp = "設定に「パーティー情報をバフアイコンに重なる位置にも置けるようにする」を足しました(既定は OFF)。11/24 のアップデートから、PT 情報をバフアイコンに重なる位置へ動かすとバフの下へ押し戻されるようになったのを止めます",
-    updated_note_en = "Added a setting (off by default) that lets you place the party info where it overlaps your buff icons. Since the 11/24 game update, the game pushes it back below the buffs",
+    updated = g.VER_NEXT,
+    updated_note_jp = "コインの自動使用とイベントアイテムの使用ボタンを、右クリックと同じ使い方(鍵・HP・クールタイムの判定あり)にしました。鍵を掛けたコインは自動で使いません",
+    updated_note_en = "Coin auto-use and the event item button now use items the same way as right-click (lock, HP and cooldown checks). Locked coins are no longer auto-used",
     data = {
         use = 0,
         name = "Mini Addons",
