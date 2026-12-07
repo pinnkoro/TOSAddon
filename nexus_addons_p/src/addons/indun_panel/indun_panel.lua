@@ -2155,7 +2155,11 @@ function Indun_panel_npc_move(frame, ctrl, key)
     local now = imcTime.GetAppTime()
     local last = g.indun_panel_npc_move_at or -math.huge
     if now - last < g.indun_panel_npc_move_wait then
-        g.vlog("indun_panel: 前回の NPC 移動から %.1f 秒なので呼ばない", now - last)
+        -- 素の連打止めは黙って無視するが、押せていないように見えるので残り秒数を知らせる
+        local remain = math.ceil(g.indun_panel_npc_move_wait - (now - last))
+        g.vlog("indun_panel: 前回の NPC 移動から %.1f 秒なので呼ばない(残り %d 秒)", now - last, remain)
+        ui.SysMsg(is_jp and string.format("クールタイム中です{nl}%d 秒後に再使用可能です", remain) or
+                      string.format("On cooldown{nl}Available again in %d sec", remain))
         return
     end
     local pc = GetMyPCObject()
