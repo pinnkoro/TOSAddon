@@ -189,7 +189,7 @@ function g.guild_event_warp_can_move()
     local cur_map = GetClass("Map", session.GetMapName())
     if cur_map then
         local zone_keyword = TryGetProp(cur_map, "Keyword", "None")
-        local keyword_table = StringSplit(zone_keyword, "")
+        local keyword_table = StringSplit(zone_keyword, ";")
         if table.find(keyword_table, "IsRaidField") > 0 or table.find(keyword_table, "WeeklyBossMap") > 0 then
             ui.SysMsg(ScpArgMsg("ThisLocalUseNot"))
             return false

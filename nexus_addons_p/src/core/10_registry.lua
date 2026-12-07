@@ -299,9 +299,9 @@ g._nexus_addons_p = {{
 }, {
     key = "guild_event_warp",
     category = "content",
-    updated = "2.6.0",
-    updated_note_jp = "インベントリと重なったとき、インベントリの上からボタンを押せてしまっていたのを修正しました",
-    updated_note_en = "Fixed the buttons being clickable through the inventory window when they overlap",
+    updated = g.VER_NEXT,
+    updated_note_jp = "レイド・週間ボスのマップで移動を止める判定が効いていなかったのを直しました(素の封鎖線の移動ボタンと同じく、そこでは移動しません)",
+    updated_note_en = "Fixed the check that should block moving from raid and weekly boss maps (like the vanilla button, it no longer moves there)",
     data = {
         use = 0,
         name = "Guild Event Warp",

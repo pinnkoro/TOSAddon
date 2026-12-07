@@ -2023,9 +2023,19 @@ function Indun_panel_create_shortcut_button(indun_panel, key_name, x)
         tooltip_msg = g.lang == "Japanese" and "{ol}マーケット" or "{ol}Market"
         btn:SetEventScript(ui.LBUTTONUP, "MINIMIZED_MARKET_BUTTON_CLICK")
     elseif g.indun_panel_npc_moves[key_name] and g.get_map_type() == "City" then
-        -- NPC の前へ移動するボタン(住居ヘルパー / ケドラ商団員)。見た目は定義表から引く
+        -- NPC の前へ移動するボタン(住居ヘルパー / ケドラ商団員)。見た目は定義表から引く。
+        -- **移動先が定義されているマップでだけ出す。** MapType が City のマップは 3 都市のほかにも
+        -- ギルドアジト・美容室・VIVID 版の都市などがあり、そこで出すと押しても移動しないボタンになる
+        if not g.indun_panel_npc_moves[key_name].dialog[session.GetMapName()] then
+            return false
+        end
         local def = Indun_panel_shortcut_def(key_name)
-        btn = indun_panel:CreateOrGetControl("button", key_name, x, Indun_panel_s(5),
+        if not def then
+            -- g.indun_panel_npc_moves にだけキーを足して INDUN_PANEL_SHORTCUTS への登録を忘れたとき
+            g.vlog("indun_panel: NPC 移動のキー %s が INDUN_PANEL_SHORTCUTS に無いのでボタンを作らない", key_name)
+            return false
+        end
+        btn =indun_panel:CreateOrGetControl("button", key_name, x, Indun_panel_s(5),
             Indun_panel_s(29), Indun_panel_s(29))
         btn:SetText(string.format("{img %s %d %d}", def.img, Indun_panel_s(28), Indun_panel_s(28)))
         tooltip_msg = "{ol}" .. (g.lang == "Japanese" and def.jp or def.en)
@@ -2194,7 +2204,7 @@ function Indun_panel_FULLSCREEN_NAVIGATION_MENU_DETAIL_MOVE_NPC(frame, ctrl, str
             local cur_map = GetClass("Map", session.GetMapName())
             if cur_map then
                 local zone_keyword = TryGetProp(cur_map, 'Keyword', 'None')
-                local keyword_table = StringSplit(zone_keyword, '')
+                local keyword_table = StringSplit(zone_keyword, ';')
                 if table.find(keyword_table, 'IsRaidField') > 0 or table.find(keyword_table, 'WeeklyBossMap') > 0 then
                     ui.SysMsg(ScpArgMsg('ThisLocalUseNot'))
                     return
