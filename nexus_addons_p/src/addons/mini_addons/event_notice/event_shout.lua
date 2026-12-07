@@ -167,7 +167,8 @@ function Mini_addons_event_check_itemuse(frame, ctrl)
         local item_obj = GetIES(inv_item:GetObject())
         if item_obj and item_obj.ClassID == 11202062 then
             Mini_addons_event_frame()
-            item.UseByGUID(guid)
+            -- 右クリックと同じ INV_ICON_USE を通す(鍵・HP・クールタイムの判定を素に任せる)
+            INV_ICON_USE(inv_item)
             break
         end
     end

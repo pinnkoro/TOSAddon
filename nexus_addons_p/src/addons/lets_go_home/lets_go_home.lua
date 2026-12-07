@@ -561,7 +561,13 @@ end
 
 function Lets_go_home_not_quest_warp(save_map)
     local cd = GET_TOKEN_WARP_COOLDOWN()
-    if cd == 0 then
+    -- WORLDMAP2_TOKEN_WARP_REQUEST は素の入口 WORLDMAP2_TOKEN_WARP(worldmap2_uiscp.lua)が
+    -- 判定と確認を済ませた後に呼ぶ送信部分なので、入口にあるトークンの判定をここで持ち直す。
+    -- 無ければトークンワープを送らず、ワープスクロールへ回す
+    local has_token = session.loginInfo.IsPremiumState(ITEM_TOKEN) == true or
+                          IsBuffApplied(GetMyPCObject(), "Premium_Nexon") == "YES"
+    g.vlog("lets_go_home: トークンワープの判定 cd=%s token=%s", tostring(cd), tostring(has_token))
+    if cd == 0 and has_token then
         g.lets_go_home_warp_state = 1
         WORLDMAP2_TOKEN_WARP_REQUEST(save_map)
         return
