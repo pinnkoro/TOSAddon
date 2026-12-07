@@ -64,7 +64,7 @@ g._nexus_addons_p = {{
 }, {
     key = "ancient_auto_set",
     category = "gear",
-    updated = g.VER_NEXT,
+    updated = "2.28.0",
     updated_note_jp = "アシスターの入れ替えを素の入れ替えと同じ判定に通すようにしました。空いた枠の入れ替えを送っていたのと、プリセットの枠を消すと止まっていたのを直しました",
     updated_note_en = "Assister swaps now go through the game's own swap checks. Fixed sending swaps for empty slots and an error when clearing a preset slot",
     data = {
@@ -302,7 +302,7 @@ g._nexus_addons_p = {{
 }, {
     key = "guild_event_warp",
     category = "content",
-    updated = g.VER_NEXT,
+    updated = "2.28.0",
     updated_note_jp = "レイド・週間ボスのマップで移動を止める判定が効いていなかったのを直しました(素の封鎖線の移動ボタンと同じく、そこでは移動しません)",
     updated_note_en = "Fixed the check that should block moving from raid and weekly boss maps (like the vanilla button, it no longer moves there)",
     data = {
@@ -330,7 +330,7 @@ g._nexus_addons_p = {{
     key = "indun_panel",
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.28.0",
     updated_note_jp = "ショートカットに「住居ヘルパー キューポールへ移動」「ケドラ商団員へ移動(ジェム交換)」を足しました(既定は OFF)",
     updated_note_en = "Added Move to Housing Helper Kupole and Move to Kedora Merchant (Gem Exchange) shortcuts (off by default)",
     data = {
@@ -363,7 +363,7 @@ g._nexus_addons_p = {{
 }, {
     key = "lets_go_home",
     category = "char",
-    updated = g.VER_NEXT,
+    updated = "2.28.0",
     updated_note_jp = "トークンが無いときにトークンワープの要求を送っていたのを直しました。トークンが無ければワープスクロールを使います",
     updated_note_en = "Fixed sending a token warp request without a token. Without a token, the warp scroll is used",
     data = {
@@ -657,7 +657,7 @@ g._nexus_addons_p = {{
     key = "mini_addons",
     category = "misc",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.28.0",
     updated_note_jp = "コインの自動使用とイベントアイテムの使用ボタンを、右クリックと同じ使い方(鍵・HP・クールタイムの判定あり)にしました。鍵を掛けたコインは自動で使いません",
     updated_note_en = "Coin auto-use and the event item button now use items the same way as right-click (lock, HP and cooldown checks). Locked coins are no longer auto-used",
     data = {
