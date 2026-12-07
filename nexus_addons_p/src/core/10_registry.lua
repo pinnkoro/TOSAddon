@@ -328,8 +328,8 @@ g._nexus_addons_p = {{
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     updated = g.VER_NEXT,
-    updated_note_jp = "ショートカットに「ハウジング」と「ケドラ商団員へ移動(ジェム交換・既定は OFF)」を足しました",
-    updated_note_en = "Added Housing and Move to Kedora Merchant (Gem Exchange, off by default) shortcuts",
+    updated_note_jp = "ショートカットに「住居ヘルパー キューポールへ移動」「ケドラ商団員へ移動(ジェム交換)」を足しました(既定は OFF)",
+    updated_note_en = "Added Move to Housing Helper Kupole and Move to Kedora Merchant (Gem Exchange) shortcuts (off by default)",
     data = {
         use = 0,
         name = "Indun Panel",

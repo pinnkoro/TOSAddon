@@ -290,17 +290,17 @@ local INDUN_PANEL_SHORTCUTS = {{
     jp = "マーケット",
     en = "Market"
 }, {
-    -- 素の全体メニューの「ハウジング」(fullscreen_navigation_menu_info 707)と同じ。
-    -- 宣伝掲示板を開くだけで、NPC へは移動しない。マイハウスへはそこから行ける。
-    key = "housing",
+    -- ここから 2 つは素の全体メニューには無い NPC。FullScreenMenuMoveNpc にダイアログ名を
+    -- 直接渡して前まで移動する(倉庫番・アイリーネと同じやり方)。**既定は OFF**(off = true)。
+    -- 移動先は g.indun_panel_npc_moves。
+    key = "housing_manager",
     img = "icon_fullscreen_menu_housing",
     size = 28,
     city = true,
-    jp = "ハウジング",
-    en = "Housing"
+    off = true,
+    jp = "住居ヘルパー キューポールへ移動",
+    en = "Move to Housing Helper Kupole"
 }, {
-    -- 素の全体メニューには無い NPC。FullScreenMenuMoveNpc にダイアログ名を直接渡して
-    -- 前まで移動する(倉庫番・アイリーネと同じやり方)。**既定は OFF**(off = true)。
     key = "gem_exchange",
     img = "icon_item_gem",
     size = 28,
@@ -1147,7 +1147,7 @@ function Indun_panel_load_settings()
                 pvp_mine = 1,
                 archeology = 1,
                 market = 1,
-                housing = 1,
+                housing_manager = 0,
                 gem_exchange = 0,
                 craft = 1,
                 leticia = 1
@@ -2022,20 +2022,15 @@ function Indun_panel_create_shortcut_button(indun_panel, key_name, x)
         btn:SetText(string.format("{img market_shortcut_btn02 %d %d}", Indun_panel_s(29), Indun_panel_s(29)))
         tooltip_msg = g.lang == "Japanese" and "{ol}マーケット" or "{ol}Market"
         btn:SetEventScript(ui.LBUTTONUP, "MINIMIZED_MARKET_BUTTON_CLICK")
-    elseif key_name == "housing" and g.get_map_type() == "City" then
-        btn = indun_panel:CreateOrGetControl("button", "housing", x, Indun_panel_s(5),
+    elseif g.indun_panel_npc_moves[key_name] and g.get_map_type() == "City" then
+        -- NPC の前へ移動するボタン(住居ヘルパー / ケドラ商団員)。見た目は定義表から引く
+        local def = Indun_panel_shortcut_def(key_name)
+        btn = indun_panel:CreateOrGetControl("button", key_name, x, Indun_panel_s(5),
             Indun_panel_s(29), Indun_panel_s(29))
-        btn:SetText(string.format("{img icon_fullscreen_menu_housing %d %d}", Indun_panel_s(28), Indun_panel_s(28)))
-        tooltip_msg = g.lang == "Japanese" and "{ol}ハウジング{nl}{s14}マイハウスへはここから移動できます" or
-                          "{ol}Housing{nl}{s14}You can go to My House from here"
-        btn:SetEventScript(ui.LBUTTONUP, "Indun_panel_housing_open")
-    elseif key_name == "gem_exchange" and g.get_map_type() == "City" then
-        btn = indun_panel:CreateOrGetControl("button", "gem_exchange", x, Indun_panel_s(5),
-            Indun_panel_s(29), Indun_panel_s(29))
-        btn:SetText(string.format("{img icon_item_gem %d %d}", Indun_panel_s(28), Indun_panel_s(28)))
-        tooltip_msg = g.lang == "Japanese" and "{ol}ケドラ商団員へ移動(ジェム交換)" or
-                          "{ol}Move to Kedora Merchant (Gem Exchange)"
-        btn:SetEventScript(ui.LBUTTONUP, "Indun_panel_gem_exchange_move")
+        btn:SetText(string.format("{img %s %d %d}", def.img, Indun_panel_s(28), Indun_panel_s(28)))
+        tooltip_msg = "{ol}" .. (g.lang == "Japanese" and def.jp or def.en)
+        btn:SetEventScript(ui.LBUTTONUP, "Indun_panel_npc_move")
+        btn:SetEventScriptArgString(ui.LBUTTONUP, key_name)
     elseif key_name == "craft" and g.get_map_type() == "City" then
         btn = indun_panel:CreateOrGetControl("button", "craft", x, Indun_panel_s(5),
             Indun_panel_s(29), Indun_panel_s(29))
@@ -2089,42 +2084,60 @@ function Indun_panel_archeology_shop_open()
         earthtowershop and earthtowershop:GetUserValue("SHOP_TYPE") or "nil")
 end
 
--- 素の全体メニューの「ハウジング」が呼ぶ関数をそのまま呼ぶ(町以外の拒否・連打止めも素が持つ)。
--- 素はボタンのイベント引数を取らないので、直接イベントに付けずにここで包む。
-function Indun_panel_housing_open()
-    if type(UI_TOGGLE_HOUSING_PROMOTE_BOARD) ~= "function" then
-        g.vlog("indun_panel: UI_TOGGLE_HOUSING_PROMOTE_BOARD が無いのでハウジングを開けなかった")
-        return
-    end
-    UI_TOGGLE_HOUSING_PROMOTE_BOARD()
-    local board = ui.GetFrame("housing_promote_board")
-    g.vlog("indun_panel: ハウジングの掲示板を開いた visible=%s",
-        board and tostring(board:IsVisible()) or "nil")
-end
-
--- ケドラ商団員(ジェム交換)のダイアログ名。gentype_<都市>.ies の Dialog 列(パッチ 407247 で確認)。
--- オルシャ(게랄다손)とフェディミアン(유랑 상인 게랄다스)は同じダイアログ名。
-g.indun_panel_gem_exchange_npcs = {
-    ["c_Klaipe"] = "NPC_JUNK_SHOP_KLAPEDA", -- [케도라 상단원] 게랄다시아
-    ["c_orsha"] = "NPC_JUNK_SHOP_FEDIMIAN_ORSHA", -- [케도라 상단원] 게랄다손
-    ["c_fedimian"] = "NPC_JUNK_SHOP_FEDIMIAN_ORSHA" -- 유랑 상인 게랄다스
+-- ショートカットのキー → 移動先の NPC。dialog は都市ごとのダイアログ名で、
+-- gentype_<都市>.ies の Dialog 列から取った(パッチ 407247 で確認)。
+g.indun_panel_npc_moves = {
+    housing_manager = {
+        jp = "住居ヘルパー キューポール",
+        en = "Housing Helper Kupole",
+        -- 주거 도우미 큐폴。3 都市とも同じダイアログ名
+        dialog = {
+            ["c_Klaipe"] = "NPC_PERSONAL_HOUSING_MANAGER",
+            ["c_orsha"] = "NPC_PERSONAL_HOUSING_MANAGER",
+            ["c_fedimian"] = "NPC_PERSONAL_HOUSING_MANAGER"
+        }
+    },
+    gem_exchange = {
+        jp = "ケドラ商団員",
+        en = "Kedora Merchant",
+        -- オルシャ(게랄다손)とフェディミアン(유랑 상인 게랄다스)は同じダイアログ名
+        dialog = {
+            ["c_Klaipe"] = "NPC_JUNK_SHOP_KLAPEDA", -- [케도라 상단원] 게랄다시아
+            ["c_orsha"] = "NPC_JUNK_SHOP_FEDIMIAN_ORSHA", -- [케도라 상단원] 게랄다손
+            ["c_fedimian"] = "NPC_JUNK_SHOP_FEDIMIAN_ORSHA" -- 유랑 상인 게랄다스
+        }
+    }
 }
 
--- 連打止めの秒数。素の掲示板ボタン(RESET_HOUSING_PROMOTE_BOARD_OPEN)と同じ 5 秒。
+-- 連打止めの秒数。素のハウジング掲示板ボタン(RESET_HOUSING_PROMOTE_BOARD_OPEN)と同じ 5 秒。
 g.indun_panel_npc_move_wait = 5
 
--- 今いる都市のケドラ商団員の前へ移動する。素の全体メニューの NPC 移動
+function Indun_panel_shortcut_def(key)
+    for _, def in ipairs(INDUN_PANEL_SHORTCUTS) do
+        if def.key == key then
+            return def
+        end
+    end
+end
+
+-- 今いる都市の、ボタン(key)に対応する NPC の前へ移動する。素の全体メニューの NPC 移動
 -- (FULLSCREEN_NAVIGATION_MENU_DETAIL_MOVE_NPC)と同じ禁止条件を通してから呼ぶ。
-function Indun_panel_gem_exchange_move()
+function Indun_panel_npc_move(frame, ctrl, key)
     if g.get_map_type() ~= "City" then
         return
     end
+    local target = g.indun_panel_npc_moves[key]
+    if not target then
+        g.vlog("indun_panel: NPC 移動の定義が無いキー %s", tostring(key))
+        return
+    end
+    local is_jp = g.lang == "Japanese"
+    local name = is_jp and target.jp or target.en
     local map_name = session.GetMapName()
-    local dialog = g.indun_panel_gem_exchange_npcs[map_name]
+    local dialog = target.dialog[map_name]
     if not dialog then
-        g.vlog("indun_panel: %s にはケドラ商団員の定義が無いので移動しない", tostring(map_name))
-        ui.SysMsg(g.lang == "Japanese" and "この街にはケドラ商団員がいません" or
-                      "There is no Kedora Merchant in this town")
+        g.vlog("indun_panel: %s には %s の定義が無いので移動しない", tostring(map_name), key)
+        ui.SysMsg(is_jp and ("この街には" .. name .. "がいません") or ("There is no " .. name .. " in this town"))
         return
     end
     local now = imcTime.GetAppTime()
@@ -2146,8 +2159,7 @@ function Indun_panel_gem_exchange_move()
         return
     end
     g.indun_panel_npc_move_at = now
-    local name = g.lang == "Japanese" and "ケドラ商団員" or "Kedora Merchant"
-    g.vlog("indun_panel: ケドラ商団員へ移動する map=%s dialog=%s", map_name, dialog)
+    g.vlog("indun_panel: %s へ移動する map=%s dialog=%s", key, map_name, dialog)
     FullScreenMenuMoveNpc(name, "NO", map_name, dialog, "None", "YES")
 end
 
