@@ -2090,7 +2090,9 @@ g.indun_panel_npc_moves = {
     housing_manager = {
         jp = "住居ヘルパー キューポール",
         en = "Housing Helper Kupole",
-        -- 주거 도우미 큐폴。3 都市とも同じダイアログ名
+        -- 주거 도우미 큐폴。3 都市とも同じダイアログ名。
+        -- クラペダだけ着地点が壁の中になる(実機で確認。歩いて出られる)。着地点は
+        -- FullScreenMenuMoveNpc の先が決め、座標は渡せないので、このままにしている
         dialog = {
             ["c_Klaipe"] = "NPC_PERSONAL_HOUSING_MANAGER",
             ["c_orsha"] = "NPC_PERSONAL_HOUSING_MANAGER",
