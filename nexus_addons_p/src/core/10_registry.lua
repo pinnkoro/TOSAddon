@@ -327,9 +327,9 @@ g._nexus_addons_p = {{
     key = "indun_panel",
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = "2.19.1",
-    updated_note_jp = "分裂特異点の 2 回マッチを直し、入場・券の使用・購入を結果を確かめてから進むようにしました",
-    updated_note_en = "Fixed double matching in Singularity; entering, using and buying tickets now wait for the result",
+    updated = g.VER_NEXT,
+    updated_note_jp = "ショートカットに「ハウジング」と「ケドラ商団員へ移動(ジェム交換・既定は OFF)」を足しました",
+    updated_note_en = "Added Housing and Move to Kedora Merchant (Gem Exchange, off by default) shortcuts",
     data = {
         use = 0,
         name = "Indun Panel",
