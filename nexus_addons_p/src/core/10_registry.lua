@@ -299,9 +299,9 @@ g._nexus_addons_p = {{
 }, {
     key = "guild_event_warp",
     category = "content",
-    updated = "2.6.0",
-    updated_note_jp = "インベントリと重なったとき、インベントリの上からボタンを押せてしまっていたのを修正しました",
-    updated_note_en = "Fixed the buttons being clickable through the inventory window when they overlap",
+    updated = g.VER_NEXT,
+    updated_note_jp = "レイド・週間ボスのマップで移動を止める判定が効いていなかったのを直しました(素の封鎖線の移動ボタンと同じく、そこでは移動しません)",
+    updated_note_en = "Fixed the check that should block moving from raid and weekly boss maps (like the vanilla button, it no longer moves there)",
     data = {
         use = 0,
         name = "Guild Event Warp",
@@ -327,9 +327,9 @@ g._nexus_addons_p = {{
     key = "indun_panel",
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = "2.19.1",
-    updated_note_jp = "分裂特異点の 2 回マッチを直し、入場・券の使用・購入を結果を確かめてから進むようにしました",
-    updated_note_en = "Fixed double matching in Singularity; entering, using and buying tickets now wait for the result",
+    updated = g.VER_NEXT,
+    updated_note_jp = "ショートカットに「住居ヘルパー キューポールへ移動」「ケドラ商団員へ移動(ジェム交換)」を足しました(既定は OFF)",
+    updated_note_en = "Added Move to Housing Helper Kupole and Move to Kedora Merchant (Gem Exchange) shortcuts (off by default)",
     data = {
         use = 0,
         name = "Indun Panel",

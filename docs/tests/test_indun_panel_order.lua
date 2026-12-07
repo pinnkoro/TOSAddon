@@ -194,8 +194,9 @@ end
 check("leticia を▲", g.indun_panel_move_in_order(g.indun_panel_ordered_shortcuts(), "col_order", "leticia", -1,
     only_shown), true)
 local skipped = keys_of(g.indun_panel_ordered_shortcuts())
--- craft(隠れている)は飛ばして market と入れ替わる。craft はその場に留まる
-check("market と入れ替わった", skipped:match("([^,]+,[^,]+,[^,]+)$"), "leticia,craft,market")
+-- housing_manager / gem_exchange / craft(隠れている)は飛ばして market と入れ替わる。隠れている行はその場に留まる
+check("market と入れ替わった", skipped:match("([^,]+,[^,]+,[^,]+,[^,]+,[^,]+)$"),
+    "leticia,housing_manager,gem_exchange,craft,market")
 check("先頭は動いていない", skipped:match("^[^,]+"), "tos")
 reset_settings()
 check("見えている行が先に無ければ動かさない",

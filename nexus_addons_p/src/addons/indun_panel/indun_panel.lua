@@ -219,8 +219,9 @@ local induns = {{
 -- 分からない」状態になるので、定義をここへ寄せて全員がここを見る。
 --
 -- city = 都市に居るときだけ出るボタン(Indun_panel_create_shortcut_button の g.get_map_type 判定)。
--- **足したときは Indun_panel_create_shortcut_button の分岐と、設定の既定 / バックフィル
---  (Indun_panel_load_settings の col_keys)にも足すこと。**
+-- off = 既定で OFF にするボタン(保存済みの cols に無いときのバックフィルが 0 で補う)。
+-- **足したときは Indun_panel_create_shortcut_button の分岐と、新規ユーザーの既定
+--  (Indun_panel_load_settings の cols)にも足すこと。** 既存ユーザーへのバックフィルはこの表から引く。
 local INDUN_PANEL_SHORTCUTS = {{
     key = "tos",
     img = "icon_item_Tos_Event_Coin",
@@ -288,6 +289,25 @@ local INDUN_PANEL_SHORTCUTS = {{
     city = true,
     jp = "マーケット",
     en = "Market"
+}, {
+    -- ここから 2 つは素の全体メニューには無い NPC。FullScreenMenuMoveNpc にダイアログ名を
+    -- 直接渡して前まで移動する(倉庫番・アイリーネと同じやり方)。**既定は OFF**(off = true)。
+    -- 移動先は g.indun_panel_npc_moves。
+    key = "housing_manager",
+    img = "icon_fullscreen_menu_housing",
+    size = 28,
+    city = true,
+    off = true,
+    jp = "住居ヘルパー キューポールへ移動",
+    en = "Move to Housing Helper Kupole"
+}, {
+    key = "gem_exchange",
+    img = "icon_item_gem",
+    size = 28,
+    city = true,
+    off = true,
+    jp = "ケドラ商団員へ移動(ジェム交換)",
+    en = "Move to Kedora Merchant (Gem Exchange)"
 }, {
     key = "craft",
     img = "icon_fullscreen_menu_equipment_processing",
@@ -1127,6 +1147,8 @@ function Indun_panel_load_settings()
                 pvp_mine = 1,
                 archeology = 1,
                 market = 1,
+                housing_manager = 0,
+                gem_exchange = 0,
                 craft = 1,
                 leticia = 1
             },
@@ -1170,15 +1192,14 @@ function Indun_panel_load_settings()
             end
         end
     end
-    -- 新しいショートカット追加時のバックフィル。cols に無いキーは既定 ON(1) で補う。
+    -- 新しいショートカット追加時のバックフィル。cols に無いキーは既定 ON(1) で補う
+    -- (定義に off = true があるものだけ既定 OFF(0))。
     -- これが無いと、既存ユーザーの保存済み cols に無い新ボタンは nil 判定で描画されず、
     -- 設定のチェックも外れたままになる = 追加したのに誰にも出ない
-    local col_keys = {"tos", "gabija", "vakarine", "rada", "jurate", "austeja", "saule", "pvp_mine", "archeology",
-                      "market", "craft", "leticia"}
     if type(settings.cols) == "table" then
-        for _, name in ipairs(col_keys) do
-            if settings.cols[name] == nil then
-                settings.cols[name] = 1
+        for _, def in ipairs(INDUN_PANEL_SHORTCUTS) do
+            if settings.cols[def.key] == nil then
+                settings.cols[def.key] = def.off and 0 or 1
             end
         end
     end
@@ -2001,6 +2022,25 @@ function Indun_panel_create_shortcut_button(indun_panel, key_name, x)
         btn:SetText(string.format("{img market_shortcut_btn02 %d %d}", Indun_panel_s(29), Indun_panel_s(29)))
         tooltip_msg = g.lang == "Japanese" and "{ol}マーケット" or "{ol}Market"
         btn:SetEventScript(ui.LBUTTONUP, "MINIMIZED_MARKET_BUTTON_CLICK")
+    elseif g.indun_panel_npc_moves[key_name] and g.get_map_type() == "City" then
+        -- NPC の前へ移動するボタン(住居ヘルパー / ケドラ商団員)。見た目は定義表から引く。
+        -- **移動先が定義されているマップでだけ出す。** MapType が City のマップは 3 都市のほかにも
+        -- ギルドアジト・美容室・VIVID 版の都市などがあり、そこで出すと押しても移動しないボタンになる
+        if not g.indun_panel_npc_moves[key_name].dialog[session.GetMapName()] then
+            return false
+        end
+        local def = Indun_panel_shortcut_def(key_name)
+        if not def then
+            -- g.indun_panel_npc_moves にだけキーを足して INDUN_PANEL_SHORTCUTS への登録を忘れたとき
+            g.vlog("indun_panel: NPC 移動のキー %s が INDUN_PANEL_SHORTCUTS に無いのでボタンを作らない", key_name)
+            return false
+        end
+        btn =indun_panel:CreateOrGetControl("button", key_name, x, Indun_panel_s(5),
+            Indun_panel_s(29), Indun_panel_s(29))
+        btn:SetText(string.format("{img %s %d %d}", def.img, Indun_panel_s(28), Indun_panel_s(28)))
+        tooltip_msg = "{ol}" .. (g.lang == "Japanese" and def.jp or def.en)
+        btn:SetEventScript(ui.LBUTTONUP, "Indun_panel_npc_move")
+        btn:SetEventScriptArgString(ui.LBUTTONUP, key_name)
     elseif key_name == "craft" and g.get_map_type() == "City" then
         btn = indun_panel:CreateOrGetControl("button", "craft", x, Indun_panel_s(5),
             Indun_panel_s(29), Indun_panel_s(29))
@@ -2054,6 +2094,87 @@ function Indun_panel_archeology_shop_open()
         earthtowershop and earthtowershop:GetUserValue("SHOP_TYPE") or "nil")
 end
 
+-- ショートカットのキー → 移動先の NPC。dialog は都市ごとのダイアログ名で、
+-- gentype_<都市>.ies の Dialog 列から取った(パッチ 407247 で確認)。
+g.indun_panel_npc_moves = {
+    housing_manager = {
+        jp = "住居ヘルパー キューポール",
+        en = "Housing Helper Kupole",
+        -- 주거 도우미 큐폴。3 都市とも同じダイアログ名。
+        -- クラペダだけ着地点が壁の中になる(実機で確認。歩いて出られる)。着地点は
+        -- FullScreenMenuMoveNpc の先が決め、座標は渡せないので、このままにしている
+        dialog = {
+            ["c_Klaipe"] = "NPC_PERSONAL_HOUSING_MANAGER",
+            ["c_orsha"] = "NPC_PERSONAL_HOUSING_MANAGER",
+            ["c_fedimian"] = "NPC_PERSONAL_HOUSING_MANAGER"
+        }
+    },
+    gem_exchange = {
+        jp = "ケドラ商団員",
+        en = "Kedora Merchant",
+        -- オルシャ(게랄다손)とフェディミアン(유랑 상인 게랄다스)は同じダイアログ名
+        dialog = {
+            ["c_Klaipe"] = "NPC_JUNK_SHOP_KLAPEDA", -- [케도라 상단원] 게랄다시아
+            ["c_orsha"] = "NPC_JUNK_SHOP_FEDIMIAN_ORSHA", -- [케도라 상단원] 게랄다손
+            ["c_fedimian"] = "NPC_JUNK_SHOP_FEDIMIAN_ORSHA" -- 유랑 상인 게랄다스
+        }
+    }
+}
+
+-- 連打止めの秒数。素のハウジング掲示板ボタン(RESET_HOUSING_PROMOTE_BOARD_OPEN)と同じ 5 秒。
+g.indun_panel_npc_move_wait = 5
+
+function Indun_panel_shortcut_def(key)
+    for _, def in ipairs(INDUN_PANEL_SHORTCUTS) do
+        if def.key == key then
+            return def
+        end
+    end
+end
+
+-- 今いる都市の、ボタン(key)に対応する NPC の前へ移動する。素の全体メニューの NPC 移動
+-- (FULLSCREEN_NAVIGATION_MENU_DETAIL_MOVE_NPC)と同じ禁止条件を通してから呼ぶ。
+function Indun_panel_npc_move(frame, ctrl, key)
+    if g.get_map_type() ~= "City" then
+        return
+    end
+    local target = g.indun_panel_npc_moves[key]
+    if not target then
+        g.vlog("indun_panel: NPC 移動の定義が無いキー %s", tostring(key))
+        return
+    end
+    local is_jp = g.lang == "Japanese"
+    local name = is_jp and target.jp or target.en
+    local map_name = session.GetMapName()
+    local dialog = target.dialog[map_name]
+    if not dialog then
+        g.vlog("indun_panel: %s には %s の定義が無いので移動しない", tostring(map_name), key)
+        ui.SysMsg(is_jp and ("この街には" .. name .. "がいません") or ("There is no " .. name .. " in this town"))
+        return
+    end
+    local now = imcTime.GetAppTime()
+    local last = g.indun_panel_npc_move_at or -math.huge
+    if now - last < g.indun_panel_npc_move_wait then
+        g.vlog("indun_panel: 前回の NPC 移動から %.1f 秒なので呼ばない", now - last)
+        return
+    end
+    local pc = GetMyPCObject()
+    if session.world.IsIntegrateServer() == true or IsPVPField(pc) == 1 or IsPVPServer(pc) == 1 or
+        world.GetLayer() ~= 0 then
+        ui.SysMsg(ScpArgMsg("ThisLocalUseNot"))
+        return
+    end
+    local cur_map = GetClass("Map", map_name)
+    local keyword_table = StringSplit(TryGetProp(cur_map, "Keyword", "None"), ";")
+    if table.find(keyword_table, "IsRaidField") > 0 or table.find(keyword_table, "WeeklyBossMap") > 0 then
+        ui.SysMsg(ScpArgMsg("ThisLocalUseNot"))
+        return
+    end
+    g.indun_panel_npc_move_at = now
+    g.vlog("indun_panel: %s へ移動する map=%s dialog=%s", key, map_name, dialog)
+    FullScreenMenuMoveNpc(name, "NO", map_name, dialog, "None", "YES")
+end
+
 function Indun_panel_FULLSCREEN_NAVIGATION_MENU_DETAIL_MOVE_NPC(frame, ctrl, str, guid)
     if g.get_map_type() ~= "City" then
         return
@@ -2083,7 +2204,7 @@ function Indun_panel_FULLSCREEN_NAVIGATION_MENU_DETAIL_MOVE_NPC(frame, ctrl, str
             local cur_map = GetClass("Map", session.GetMapName())
             if cur_map then
                 local zone_keyword = TryGetProp(cur_map, 'Keyword', 'None')
-                local keyword_table = StringSplit(zone_keyword, '')
+                local keyword_table = StringSplit(zone_keyword, ';')
                 if table.find(keyword_table, 'IsRaidField') > 0 or table.find(keyword_table, 'WeeklyBossMap') > 0 then
                     ui.SysMsg(ScpArgMsg('ThisLocalUseNot'))
                     return

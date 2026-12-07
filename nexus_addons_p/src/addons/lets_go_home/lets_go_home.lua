@@ -630,7 +630,7 @@ function Lets_go_home_can_move_npc()
     end
     local cur_map = GetClass("Map", session.GetMapName())
     local zoneKeyword = TryGetProp(cur_map, 'Keyword', 'None')
-    local keywordTable = StringSplit(zoneKeyword, '')
+    local keywordTable = StringSplit(zoneKeyword, ';')
     if table.find(keywordTable, 'IsRaidField') > 0 or table.find(keywordTable, 'WeeklyBossMap') > 0 then
         ui.SysMsg(ScpArgMsg('ThisLocalUseNot'))
         return false
