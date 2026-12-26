@@ -226,9 +226,15 @@ g._nexus_addons_p = {{
 }, {
     key = "characters_item_serch",
     category = "storage",
+    -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
+    updated = g.VER_NEXT,
+    updated_note_jp = "2026-12-25 の新しいアイコン列で右クリックが効かなくなっていたのを直しました。右下の「アイテム」のアイコンを右クリックすると開きます。表示名の綴りを Search に直しました",
+    updated_note_en = "Right-click stopped working with the new icon bar (2026-12-25). Right-click the Items icon at the bottom right to open it. Fixed the name spelling to Search",
     data = {
         use = 0,
-        name = "Characters Item Serch",
+        -- 表示名だけ綴りを直した(Serch → Search)。キー・関数名・保存先・old_init_func は
+        -- 本家との共存の待ち合わせに使うので characters_item_serch のまま変えないこと
+        name = "Characters Item Search",
         frame_use = true,
         config_func = "Characters_item_serch_toggle_frame",
         old_init_func = "CHARACTERS_ITEM_SERCH_ON_INIT"

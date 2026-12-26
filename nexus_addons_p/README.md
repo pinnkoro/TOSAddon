@@ -29,7 +29,7 @@ norisan さんの [Nexus Addons](https://github.com/ajinorisan/TOSAddon-public) 
 | 導線 | 左クリック | 右クリック |
 | --- | --- | --- |
 | **フローティングボタン**（既定は画面右上。ドラッグで移動できます） | メニューを開く | **Addons Menu の設定**を開く |
-| **システムメニューボタン**（アイコン列の「system」。ESC で開くシステムメニューと同じもの。既定はコレクション（F11）の右隣ですが、UI の配置によって画面上部にも下部にもあります） | ゲーム標準のシステムメニュー（変更なし） | メニューを開く |
+| **システムメニューボタン**（右下のアイコン列の右端。ESC で開くシステムメニューと同じもの） | ゲーム標準のシステムメニュー（変更なし） | メニューを開く（ほかのアイコンの一覧と同じ形で、アイコンと名前が縦に並ぶ） |
 
 ![画面右上（ミニマップの左）の既定位置にあるフローティングボタン。カーソルを乗せると「クリック: 一覧を開く / 右クリック: 設定」のツールチップが出る](images/01-menu-button.png)
 
@@ -177,7 +177,7 @@ norisan さんの [Nexus Addons](https://github.com/ajinorisan/TOSAddon-public) 
 | [Another Warehouse](src/addons/another_warehouse/README.md) | チーム倉庫を見やすい一覧に差し替え、自動搬出入・自動入出金・セット取り出しを追加 |
 | [Auto Repair](src/addons/auto_repair/README.md) | 耐久が減ると緊急修理キットで自動修理。女神の証商店から自動補充 |
 | [Bulk Sales](src/addons/bulk_sales/README.md) | 雑貨屋で同じアイテムをまとめて一括売却 |
-| [Characters Item Serch](src/addons/characters_item_serch/README.md) | 全キャラのインベントリ・装備・倉庫を横断してアイテムを検索 |
+| [Characters Item Search](src/addons/characters_item_serch/README.md) | 全キャラのインベントリ・装備・倉庫を横断してアイテムを検索 |
 | [Market Favorite Rebuild](src/addons/market_favorite_rebuild/README.md) | マーケットのお気に入り登録と検索条件の保存を追加し、オプション表示を見やすく |
 | [Market Voucher](src/addons/market_voucher/README.md) | マーケットの売買履歴を記録して「売上伝票」として表示 |
 | [Pick Item Tracker](src/addons/pick_item_tracker/README.md) | そのマップで拾ったアイテムと滞在時間を表示 |
@@ -288,7 +288,9 @@ Nexus Addons P は本家をリネームした派生版のため、**両方を同
 
 * **（次回リリース）**
   * 2026-12-25 のゲームのアップデート（システムメニュー・インベントリ・バフ欄・ステータス窓などの作り直し）に合わせて直しました。
-  * Addons Menu: 右下の新しいシステムメニューにボタンが出なかったのを直しました。
+  * Addons Menu: 右下の新しいシステムメニューにボタンが出なかったのを直しました。右クリックで開くメニューは、ゲームのほかのアイコンの一覧と同じ形（アイコンと名前が縦に並ぶ）で出すようにしました。
+  * Characters Item Search: 右下の新しいアイコン列で右クリックが効かなくなっていたのを直しました。インベントリは「アイテム」のアイコンの中に移ったので、**「アイテム」のアイコンを右クリック**すると検索画面が開きます。
+    表示名の綴りを「Characters Item Serch」から「Characters Item Search」に直しました（設定や保存したデータはそのまま引き継がれます）。
   * インベントリに足すボタン（Monster Card Changer / CC Helper / Job Change Helper / Goddess Icor Manager / Aethergem Manager / No Check）が、新しいインベントリではバッグのスロットや検索欄に重なっていました。タイトル帯の「インベントリ」の見出しと `?` の間へ、まとめて右から並べるようにしました。
   * Another Warehouse: チーム倉庫の一覧が空になっていたのを直しました。左のタブはインベントリのフィルタと同じ分け方になり、
     入出金のボタンが枠からはみ出さないように並べ直しました。
