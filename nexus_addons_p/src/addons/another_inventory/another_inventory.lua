@@ -31,6 +31,13 @@ g.AINV_VIEW = "ainv_view"
 g.AINV_JUMP_W = 48 -- 左の列の幅(タブ絵 40 + スクロールバーにかからない余白)
 g.AINV_JUMP_STEP = 50 -- タブ絵(高さ 55)の送り。旧来の Another Warehouse と同じ
 g.AINV_SCROLL_W = 22 -- 一覧の右のスクロールバーのぶん
+-- 一覧を出している間に隠す、素のバッグの見出しの部品(inventory.xml の inventoryGbox の子)。
+-- 一覧はバッグに関係なく並べるので、バッグのタブや「n 番目のバッグ」「200 / 200」は意味が無い。
+-- 一覧の入れ物はこの段の上端まで広げる。あふれのタブ(invNamedTab<INV_TAB_COUNT>)は別に足す
+g.AINV_HEADER_CTRLS = {"invTabRack", "wt_drawer_mount", "invNamedTabs", "invTabNameText", "invTabPriorityStatus",
+                       "invFilterResult", "invHereResult", "invOtherBags", "invResetConditions", "invTabSlotCount",
+                       "invTabDropHint"}
+g.AINV_TOP = 4 -- 一覧の入れ物の上端(inventoryGbox の中の y。バッグのタブは y=6 から)
 -- 見出しの高さ・字下げ
 g.AINV_HEADER_H = 30
 g.AINV_SUB_HEADER_H = 26
@@ -169,14 +176,59 @@ function Another_inventory_vanilla_bags(inventory, show, quiet)
             touched = touched + 1
         end
     end
+    local headers = Another_inventory_vanilla_headers(group, show, count)
     if quiet then
         return
     end
-    g.vlog("another_inventory: 素のバッグの枠を%s (%d 個 / 選択中 %d)", show and "戻した" or "隠した", touched, selected)
+    g.vlog("another_inventory: 素のバッグの枠を%s (%d 個 / 選択中 %d / 見出しの部品 %d)", show and "戻した" or "隠した",
+        touched, selected, headers)
+end
+
+-- バッグの見出しの段(タブ・バッグ名・枠の数など)を隠す / 戻す。
+-- 戻すのは**隠したときに見えていたものだけ**(検索の件数などは素が条件次第で出し入れしている)。
+-- 戻した後は素に見出しの段を描き直させる(隠している間にバッグの中身や検索が変わっていることがある)
+function Another_inventory_vanilla_headers(group, show, count)
+    local names = {}
+    for _, name in ipairs(g.AINV_HEADER_CTRLS) do
+        names[#names + 1] = name
+    end
+    names[#names + 1] = "invNamedTab" .. count
+    local hidden = g.another_inventory_hidden_headers or {}
+    local n = 0
+    if show then
+        for name, _ in pairs(hidden) do
+            local ctrl = group:GetChild(name)
+            if ctrl then
+                ctrl:ShowWindow(1)
+                n = n + 1
+            end
+        end
+        g.another_inventory_hidden_headers = nil
+        local inventory = group:GetTopParentFrame()
+        for _, fn in ipairs({"INV_FIXED_APPLY_TAB_NAMES", "INV_FIXED_UPDATE_TAB_COUNT"}) do
+            if type(_G[fn]) == "function" then
+                local ok, err = pcall(_G[fn], inventory)
+                if not ok then
+                    g.vlog("{#FF6347}another_inventory: 素の %s で失敗 %s{/}", fn, tostring(err))
+                end
+            end
+        end
+        return n
+    end
+    for _, name in ipairs(names) do
+        local ctrl = group:GetChild(name)
+        if ctrl and ctrl:IsVisible() == 1 then
+            hidden[name] = true
+            ctrl:ShowWindow(0)
+            n = n + 1
+        end
+    end
+    g.another_inventory_hidden_headers = hidden
+    return n
 end
 
 -- 一覧の入れ物を作り、スクロールする一覧(ainv_view)を返す。
--- 入れ物は素のバッグの枠(invFixedGboxTpl)と同じ位置・大きさ
+-- 入れ物は素のバッグの枠(invFixedGboxTpl)と同じ幅で、上はバッグのタブの段まで広げる
 function Another_inventory_view(inventory)
     local group = inventory:GetChild("inventoryGbox")
     local tpl = group and GET_CHILD_RECURSIVELY(group, "invFixedGboxTpl")
@@ -184,12 +236,14 @@ function Another_inventory_view(inventory)
         g.vlog("{#FF6347}another_inventory: 素の invFixedGboxTpl が無いので一覧を出せない(インベントリの作りが変わった?){/}")
         return nil
     end
-    local w, h = tpl:GetWidth(), tpl:GetHeight()
-    local root = group:CreateOrGetControl("groupbox", g.AINV_ROOT, tpl:GetX(), tpl:GetY(), w, h)
+    local top = math.min(g.AINV_TOP, tpl:GetY())
+    local w, h = tpl:GetWidth(), tpl:GetY() + tpl:GetHeight() - top
+    local root = group:CreateOrGetControl("groupbox", g.AINV_ROOT, tpl:GetX(), top, w, h)
     AUTO_CAST(root)
-    root:SetOffset(tpl:GetX(), tpl:GetY())
+    root:SetOffset(tpl:GetX(), top)
     root:Resize(w, h)
-    root:SetSkinName("None")
+    -- 素の一覧の下地(inventoryitemGbox)は y=108 からなので、広げた上の段にも同じ下地を敷く
+    root:SetSkinName("bgld_material_inset")
     root:EnableHitTest(1)
     root:EnableScrollBar(0)
     root:SetEventScript(ui.DROP, "Another_inventory_on_drop")
