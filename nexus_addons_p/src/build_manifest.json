@@ -15,6 +15,7 @@
       "addons/always_status/always_status.lua",
       "addons/indun_panel/indun_panel.lua",
       "addons/cc_helper/cc_helper.lua",
+      "addons/cc_helper/cc_helper_status.lua",
       "addons/tavern_of_soul/tavern_of_soul.lua",
       "addons/archeology_helper/archeology_helper.lua",
       "addons/easy_buff/easy_buff.lua",
@@ -171,7 +172,7 @@
     ]
   },
   "sha256": {
-    "_nexus_addons_p.lua": "b7821e16ff16641f25ed29e4b43eb45e1fc86a21779dbaa33cffb8b2617e717f",
+    "_nexus_addons_p.lua": "840d409dc65c317f1829d651959e6333ae253ac8348b30ba8084c38ea9fb72c3",
     "_icor_planner.lua": "89d9dd3babe862270623a0df5d59ed5b0009ae393a351e8d584f09fad46d76cd",
     "_guild_storage_list.lua": "23252bcb2a7e1f01a7a919fa75148c55fb6579f01c234281fd73e3564fae0b39"
   },

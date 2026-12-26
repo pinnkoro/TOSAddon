@@ -11,7 +11,8 @@
 --   「報酬をもらう」 GUILD_ACTIVITY_DETAIL_BLOCKADE_RANK_REWARD … boruta.RequestBorutaReward(週, 種類)
 --     週   = session.boruta_ranking.GetNowWeekNum() - 右の週タブの位置(0 が今の週)
 --     種類 = "50" .. 上のボスタブの位置(500 ドラグーン / 501 アラクネ姉妹 / 502 バウバス)
---   受け取り済み session.boruta_ranking.RewardAccepted(週)(boruta.RequestBorutaAcceptedRewardInfo(週) で取り寄せる)
+--   受け取り済み session.boruta_ranking.RewardAccepted(週, 種類) / IsRewardAcceptedKnown(週, 種類)
+--               (boruta.RequestBorutaAcceptedRewardInfo(週, 種類) で取り寄せる。2026-12-25 より前は種類なし)
 --   週の終わり   session.boruta_ranking.GetBorutaEndTime()(boruta.RequestBorutaEndTime(週) で取り寄せる)
 --   保管箱の更新 GUILDINFO_INFO_UPDATE_WAREHOUSE … party.RequestReloadInventory(PARTY_GUILD)
 -- 取り寄せはどれもサーバーへの要求で、結果は後から届く。なので 1 段ずつ ReserveScript で間を空けて進める。
@@ -109,7 +110,14 @@ function Mini_addons_guild_storage_reload_next_week()
         return
     end
     boruta.RequestBorutaEndTime(week_num)
-    boruta.RequestBorutaAcceptedRewardInfo(week_num)
+    if session.boruta_ranking.IsRewardAcceptedKnown then
+        -- 2026-12-25 以降: 受け取り済みはボス(500/501/502)ごとに取り寄せる(素の REQUEST_GUILD_ACTIVITY_BLOCKADE_RANK)
+        for _, event_type in ipairs({500, 501, 502}) do
+            boruta.RequestBorutaAcceptedRewardInfo(week_num, event_type)
+        end
+    else
+        boruta.RequestBorutaAcceptedRewardInfo(week_num)
+    end
     ReserveScript("Mini_addons_guild_storage_reload_check_week()", 1.5)
 end
 
@@ -118,15 +126,35 @@ function Mini_addons_guild_storage_reload_check_week()
     local st = g.guild_storage_reload
     local week_num = st.weeks[st.week_index]
     local ended = imcTime.IsLaterThan(geTime.GetServerSystemTime(), session.boruta_ranking.GetBorutaEndTime()) ~= 0
-    local accepted = session.boruta_ranking.RewardAccepted(week_num) == 1
-    core_g.vlog("mini_addons: 封鎖戦報酬 週 %d 終了=%s 受取済み=%s", week_num, tostring(ended), tostring(accepted))
-    if ended and not accepted then
-        -- 500 ドラグーン / 501 アラクネ姉妹 / 502 バウバス(素の上のタブの並び)。少しずつ間を空けて送る
-        for i, event_type in ipairs({500, 501, 502}) do
+    -- 500 ドラグーン / 501 アラクネ姉妹 / 502 バウバス(素の上のタブの並び)
+    local targets = {}
+    local states = {}
+    local br = session.boruta_ranking
+    if br.IsRewardAcceptedKnown then
+        -- 新しい素(UPDATE_GUILD_ACTIVITY_BLOCKADE_REWARD_BTN): 分からないボスは送らない。受け取り済みは RewardAccepted ~= 0
+        for _, event_type in ipairs({500, 501, 502}) do
+            local known = br.IsRewardAcceptedKnown(week_num, event_type) == 1
+            local accepted = known and br.RewardAccepted(week_num, event_type) ~= 0
+            states[#states + 1] = string.format("%d:%s", event_type, not known and "不明" or (accepted and "済" or "未"))
+            if known and not accepted then
+                targets[#targets + 1] = event_type
+            end
+        end
+    else
+        local accepted = br.RewardAccepted(week_num) == 1
+        states[1] = "週:" .. (accepted and "済" or "未")
+        if not accepted then
+            targets = {500, 501, 502}
+        end
+    end
+    core_g.vlog("mini_addons: 封鎖戦報酬 週 %d 終了=%s 受取 [%s]", week_num, tostring(ended), table.concat(states, " "))
+    if ended and #targets > 0 then
+        -- 少しずつ間を空けて送る
+        for i, event_type in ipairs(targets) do
             ReserveScript(string.format("Mini_addons_guild_storage_reload_claim(%d, %d)", week_num, event_type), 0.3 * i)
         end
         st.claimed = st.claimed + 1
-        core_g.vlog("mini_addons: 封鎖戦報酬 週 %d の 3 体ぶんを送る", week_num)
+        core_g.vlog("mini_addons: 封鎖戦報酬 週 %d の %d 体ぶんを送る", week_num, #targets)
         ReserveScript("Mini_addons_guild_storage_reload_next_week()", 1.5)
         return
     end

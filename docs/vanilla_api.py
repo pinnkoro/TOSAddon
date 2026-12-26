@@ -113,8 +113,8 @@ EXPECTED_NOT_IN_CLIENT = {
     "app.BarrackToLogin":
         "ネイティブ API。素はバラック画面から別経路で戻るため Lua には現れない",
     "utf8.codes": "素も utf8 ライブラリを使う（cupole_item.lua の utf8.len）。"
-                  "codes / offset は素が使っていないだけで、ライブラリは在る",
-    "utf8.offset": "同上",
+                  "codes は素が使っていないだけで、ライブラリは在る"
+                  "（offset は 2026-12-25 から素も使うようになった）",
     "indun_panel_always_init":
         "**本家 Nexus Addons** の indun_panel が定義するグローバル。"
         "_G[\"INDUN_PANEL_ON_INIT\"] を見てから呼ぶので、本家が居ないときは呼ばない",
@@ -153,6 +153,11 @@ KNOWN_ISSUES = {
 #   vanilla … 写し元の素の関数名
 #   src     … こちらの定義があるファイル（nexus_addons_p/src/ からの相対）
 COPIES = {
+    # 書き写しではないが、素を呼ぶ間だけ GetClass を差し替えて隠すバフを落としている。
+    # 素がバフの引き方を変えると黙って効かなくなるので、同じ仕組みで見張る。
+    # 2026-12-25 から本体は PARTYINFO_UPDATE_MEMBER_STATUS を呼ぶだけになり、実際に
+    # GetClass("party_buff_display") を引くのは local の PARTYINFO_DRAW_MEMBER_BUFF。
+    # local は見張れないので入口のこれを見張る(変われば呼び方が変わった合図)
     "Mini_addons_ON_PARTYINFO_BUFFLIST_UPDATE": {
         "vanilla": "ON_PARTYINFO_BUFFLIST_UPDATE",
         "src": "addons/mini_addons/buff_list/buff_list.lua",
@@ -164,16 +169,6 @@ COPIES = {
     "Mini_addons_INDUNENTER_REQ_UNDERSTAFF_ENTER_ALLOW": {
         "vanilla": "INDUNENTER_REQ_UNDERSTAFF_ENTER_ALLOW",
         "src": "addons/mini_addons/misc/indun_enter.lua",
-    },
-    "Goddess_icor_manager__GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC": {
-        "vanilla": "_GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC",
-        "src": "addons/goddess_icor_manager/goddess_icor_manager.lua",
-    },
-    # 書き写しではないが、素の本文の作り(検索欄の取り方・一覧の取り方・EMPTY_TREE の呼び方)に頼って
-    # 同期実行の間だけ横取りしている。変わると黙って検索が効かなくなるので、同じ仕組みで見張る
-    "Mini_addons_INVENTORY_TOTAL_LIST_GET": {
-        "vanilla": "INVENTORY_TOTAL_LIST_GET",
-        "src": "addons/mini_addons/inventory/ikor_search.lua",
     },
 }
 

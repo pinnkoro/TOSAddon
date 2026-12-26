@@ -120,6 +120,8 @@ function Mini_addons_GAME_START_3SEC(frame, msg, str, num)
     core_g.register_msg("SOLO_D_TIMER_TEXT_GAUGE_UPDATE", "Mini_addons_SOLO_D_TIMER_UPDATE_TEXT_GAUGE")
     -- PTバフの表示非表示切り替え
     g.setup_hook(Mini_addons_ON_PARTYINFO_BUFFLIST_UPDATE, "ON_PARTYINFO_BUFFLIST_UPDATE")
+    -- 2026-12-25 以降は HP の更新(PARTY_INST_UPDATE)でも素がバフ欄を描き直すので、こちらも掛ける
+    g.setup_hook(Mini_addons_ON_PARTYINFO_INST_UPDATE, "ON_PARTYINFO_INST_UPDATE")
     -- PT 情報をバフアイコンに重ねて置けるようにする(設定 party_free_move。OFF なら素のまま)。
     -- 素の関数は 2026-11-24 のパッチで入ったもの。**無いクライアントでは掛けない**
     -- (掛けると素に無い名前を _G へ生やすだけになる。素の呼び出し側は nil かどうかで分岐している)
@@ -203,8 +205,12 @@ function Mini_addons_GAME_START_3SEC(frame, msg, str, num)
     -- ボスレランキングにメンバーインフォ
     g.setup_hook_and_event(g.addon, "WEEKLY_BOSS_RANK_UPDATE", "Mini_addons_WEEKLY_BOSS_RANK_UPDATE_", true)
     -- ヘアエンチャント関係
-    -- 素の「設定」ボタン。**素の処理は乗っ取らない**(bool=true で元の関数をそのまま
-    -- 呼び、標準のオプション窓は素の判断で開く)。こちらは開いたのを見て自前の窓を
+    -- 2026-12-25 のパッチで素に連続付与が入ったので、回すのは素に任せ、こちらは停止条件を
+    -- 渡す側に回った(理由は hair_enchant/core.lua の冒頭)。旧 HIGH_HAIRENCHANT_OK_BTN /
+    -- _HIGH_HAIRENCHANT_SUCCESS / HIGH_HAIRENCHANT_SUCEECD へのフックは、素から消えた /
+    -- 使わなくなったので外した。
+    -- 素の「반복 부여 설정」ボタン。**素の処理は乗っ取らない**(bool=true で元の関数をそのまま
+    -- 呼び、標準の設定窓は素の判断で開く)。こちらは開いたのを見て自前の窓を
     -- 畳むだけ。自前の窓を開く役目は「高度な設定」ボタン(下で足す)が持つ
     g.setup_hook_and_event(g.addon, "HIGH_ENCHANT_OPTION_OPEN_BTN", "Mini_addons_HIGH_ENCHANT_OPTION_OPEN_BTN", true)
     --
@@ -215,17 +221,17 @@ function Mini_addons_GAME_START_3SEC(frame, msg, str, num)
     --  時点ではまだ組めない)
     g.setup_hook_and_event(g.addon, "HIGH_HAIRENCHANT_DRAW_HIRE_ITEM", "Mini_addons_HIGH_HAIRENCHANT_DRAW_HIRE_ITEM",
         true)
+    -- 素の窓が閉じた所(新しい素では HIGH_HAIRENCHANT_CLOSE_BTN(frame))。自前の窓を畳む
     g.setup_hook_and_event(g.addon, "HIGH_HAIRENCHANT_CLOSE_BTN", "Mini_addons_HIGH_HAIRENCHANT_CLOSE_BTN", true)
-    g.setup_hook_and_event(g.addon, "HIGH_HAIRENCHANT_OK_BTN", "Mini_addons_HIGH_HAIRENCHANT_OK_BTN", false)
-    -- 付与ボタンの押下。回している最中は「停止」として受ける(素は呼ばない)ので bool=false
-    g.setup_hook_and_event(g.addon, "HIGH_HAIRENCHANT_SEND_BTN", "Mini_addons_HIGH_HAIRENCHANT_SEND_BTN", false)
-    -- 連続付与を「時間が来たら撃つ」から「結果が返ったら撃つ」へ切り替えるための合図。
-    -- 素は結果を受けると HIGH_HAIRENCHANT_UIEFFECT で HoldUI を掛け、EFFECT_DURATION(0.5秒)後に
-    -- この関数を ReserveScript して解除する。**演出の終わり**を合図にするので素と重ならない
-    g.setup_hook_and_event(g.addon, "_HIGH_HAIRENCHANT_SUCCESS", "Mini_addons__HIGH_HAIRENCHANT_SUCCESS", true)
-    -- 「演出を待たずに実行」を ON にしたときだけ使う、ひとつ手前の合図。
-    -- アイテムの実データが更新される SUCEECD 側を使う(SUCEECD_RESULT ではない。理由は実装側)
-    g.setup_hook_and_event(g.addon, "HIGH_HAIRENCHANT_SUCEECD", "Mini_addons_HIGH_HAIRENCHANT_SUCEECD", true)
+    -- 付与ボタンの押下。高度な設定を開いている間は連続付与の開始として受ける。
+    -- **置換方式にすること**(イベント方式の bool=false だと、mini_addons を OFF にしたとき
+    -- ラッパだけ残って素の付与ボタンが no-op になる。下の COMMON_SKILL_ENCHANT_DO と同じ理由)
+    g.setup_hook(Mini_addons_HIGH_HAIRENCHANT_SEND_BTN, "HIGH_HAIRENCHANT_SEND_BTN")
+    -- 素の結果。isRankUp を目標ランク / ランクアップ時に停止に合わせて差し替えてから素を呼び、
+    -- 「演出を待たずに実行」なら直後に次を撃つ。引数を差し替えるので置換方式
+    g.setup_hook(Mini_addons_HIGH_HAIRENCHANT_SUCEECD_RESULT, "HIGH_HAIRENCHANT_SUCEECD_RESULT")
+    -- 素が 0.5 秒後に予約する「次を撃つ」。先に撃った分だけ空振りさせるので置換方式
+    g.setup_hook(Mini_addons_HIGH_HAIRENCHANT_REPEAT_NEXT, "HIGH_HAIRENCHANT_REPEAT_NEXT")
     -- スキル錬成(common_skill_enchant)を希望スキルが出るまで回す
     -- 素の窓が開かれる入口。ここで「高度な設定」ボタンを足す
     g.setup_hook_and_event(g.addon, "COMMON_SKILL_ENCHANT_OPEN", "Mini_addons_COMMON_SKILL_ENCHANT_OPEN", true)
@@ -311,6 +317,8 @@ function Mini_addons_GAME_START_3SEC(frame, msg, str, num)
     -- 細かい修正
     Mini_addons_minor_fixes()
     core_g.vlog("mini_addons: GAME_START_3SEC 完了")
+    -- mini_addons のフックはここ(GAME_START_3SEC)で掛かるので、まとめ版の集計とは別に出す
+    core_g.hook_audit_report("mini_addons", "mini_addons")
     -- 個別版はここで sysmenu:RunUpdateScript("Mini_addons_make_menu", 2.0) を仕込み、
     -- アドオンメニューのボタンに自分の項目(アイコン)を並べていた。同梱版では
     -- **Nexus Addons P のアドオン一覧から開ければ十分**なので、登録しないことにした。

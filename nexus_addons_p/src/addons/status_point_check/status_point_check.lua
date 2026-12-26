@@ -3,42 +3,58 @@ function status_point_check_on_init()
     if g.settings.status_point_check.use == 0 then
         local status = ui.GetFrame("status")
         DESTROY_CHILD_BYNAME(status, "spc_btn")
+        -- 新しい status 窓ではボタンをステータスポイントの欄(statusUpGbox)へ置いている
+        local up_gbox = status and GET_CHILD_RECURSIVELY(status, "statusUpGbox")
+        if up_gbox then
+            DESTROY_CHILD_BYNAME(up_gbox, "spc_btn")
+        end
         return
     end
-    g.setup_hook_and_event(g.addon, "STATUS_TAB_CHANGE", "Status_point_check_STATUS_TAB_CHANGE", true)
+    -- 2026-12-25 のパッチで status 窓は F1 型に作り直され、素の STATUS_TAB_CHANGE が消えた。
+    -- 表示の切り替えはすべて STATUS_F1_SET_VIEW(frame, view) を通る(status.lua。基本情報は view == "info")。
+    -- (旧来の STATUS_TAB_CHANGE の受け口は、旧クライアントが残っていないので消した)
+    g.setup_hook_and_event(g.addon, "STATUS_F1_SET_VIEW", "Status_point_check_STATUS_F1_SET_VIEW", true)
+end
+
+-- 新しい status 窓: 基本情報(view == "info")のときだけボタンを出す。
+-- 置き場所はステータスポイントの欄(statusUpGbox。見出しの行に「ステータス初期化」があり、その左が空いている)。
+-- statusUpGbox は幅 712、見出しの行は y=4〜40 で、ステータス初期化は x=576〜698(status.xml)。
+function Status_point_check_STATUS_F1_SET_VIEW(my_frame, my_msg)
+    local status, view = g.get_event_args(my_msg)
+    if not status then
+        return
+    end
+    local up_gbox = GET_CHILD_RECURSIVELY(status, "statusUpGbox")
+    if g.settings.status_point_check.use == 0 or view ~= "info" or not up_gbox then
+        if up_gbox then
+            DESTROY_CHILD_BYNAME(up_gbox, "spc_btn")
+        end
+        g.vlog("status_point_check: ボタンを出さない view=%s 欄=%s", tostring(view), tostring(up_gbox ~= nil))
+        return
+    end
+    local spc_btn = up_gbox:CreateOrGetControl("button", "spc_btn", 446, 4, 124, 36)
+    AUTO_CAST(spc_btn)
+    Status_point_check_style_button(spc_btn)
+    g.vlog("status_point_check: ボタンを出した(新しい status 窓) view=%s", tostring(view))
+end
+
+-- ボタンの見た目と動作。新旧どちらの窓でも同じにする。
+function Status_point_check_style_button(spc_btn)
+    spc_btn:SetSkinName("test_pvp_btn")
+    spc_btn:SetFontName("white_16_ol")
+    spc_btn:SetText(g.lang == "Japanese" and "{@st66b}クエスト確認" or "{@st66b}Check Quest")
+    spc_btn:SetTextTooltip(g.lang == "Japanese" and
+                               "{ol}ステータスポイントがもらえるクエストを{nl}クリアしているかどうか確認できます" or
+                               "{ol}Check whether you are clearing quests{nl}that receive status points")
+    spc_btn:SetClickSound("button_click_big")
+    spc_btn:SetOverSound("button_over")
+    spc_btn:SetAnimation("MouseOnAnim", "btn_mouseover")
+    spc_btn:SetAnimation("MouseOffAnim", "btn_mouseoff")
+    spc_btn:SetEventScript(ui.LBUTTONDOWN, "Status_point_check_toggle_frame")
 end
 
 function Status_point_check_frame()
     Status_point_check_toggle_frame()
-end
-
-function Status_point_check_STATUS_TAB_CHANGE(my_frame, my_msg)
-    if g.settings.status_point_check.use == 0 then
-        local status = ui.GetFrame("status")
-        DESTROY_CHILD_BYNAME(status, "spc_btn")
-        return
-    end
-    local status = g.get_event_args(my_msg)
-    local statusTab = status:GetChild('statusTab')
-    AUTO_CAST(statusTab)
-    local index = statusTab:GetSelectItemIndex()
-    if index == 0 then
-        local spc_btn = status:CreateOrGetControl("button", "spc_btn", 350, 140, 120, 40) -- 350, 140, 120, 40
-        AUTO_CAST(spc_btn)
-        spc_btn:SetSkinName("test_pvp_btn")
-        spc_btn:SetFontName("white_16_ol")
-        spc_btn:SetText(g.lang == "Japanese" and "{@st66b}クエスト確認" or "{@st66b}Check Quest")
-        spc_btn:SetTextTooltip(g.lang == "Japanese" and
-                                   "{ol}ステータスポイントがもらえるクエストを{nl}クリアしているかどうか確認できます" or
-                                   "{ol}Check whether you are clearing quests{nl}that receive status points")
-        spc_btn:SetClickSound("button_click_big")
-        spc_btn:SetOverSound("button_over")
-        spc_btn:SetAnimation("MouseOnAnim", "btn_mouseover")
-        spc_btn:SetAnimation("MouseOffAnim", "btn_mouseoff")
-        spc_btn:SetEventScript(ui.LBUTTONDOWN, "Status_point_check_toggle_frame")
-    else
-        DESTROY_CHILD_BYNAME(status, "spc_btn")
-    end
 end
 
 function Status_point_check_toggle_frame(frame, ctrl)

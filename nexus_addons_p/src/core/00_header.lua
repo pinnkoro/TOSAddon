@@ -506,6 +506,52 @@ end
 --   * それ以外(知らない誰かが差し替えた) → 連鎖が切れているので掛け直す
 -- 連鎖の相手(元の関数)は「掛けた時点で _G に入っていた実体」。置換方式のフックが先に
 -- 掛かっていればそれを呼ぶので、両方式が同じグローバルに乗っても潰し合わない。
+-- ===== フック点検 =====
+-- IMC のパッチで素の関数が消える / 改名されると、こちらのフックは**エラーも出さずに
+-- 何もしなくなる**(掛け先が nil でも読み込みは通り、素が呼ばれないので発火もしない)。
+-- 2026-12-25 の UI 刷新で多数踏んだので、掛けるたびに掛け先の有無を控え、
+-- 初期化の終わりに「どのアドオンの、どのフックが素に無いか」をまとめて詳細ログへ出す。
+--   hook点検: … 掛け先が素に無い(赤字。セッションで 1 回だけ)
+--   hook発火: … イベント方式(setup_hook_and_event)のフックが初めて呼ばれた(セッションで 1 回だけ)
+--   hook点検[...] 集計 … 掛けた件数と、素に無いものの一覧
+-- who(どのアドオンか)は、まとめ版の初期化ループが g.hook_audit_current に入れる。
+-- 置換方式(setup_hook)の発火は記録しない。発火を取るには my_func を包む必要があり、
+-- 包むと「掛け済みか」の同一性判定(installed_map / hook_owner)が崩れるため。
+g.hook_audit = g.hook_audit or {}
+g.hook_audit_logged = g.hook_audit_logged or {}
+g.hook_audit_fired = g.hook_audit_fired or {}
+
+function g.hook_audit_record(origin_func_name, who, origin_func)
+    local ok = type(origin_func) == "function"
+    who = who or g.hook_audit_current or "?"
+    g.hook_audit[origin_func_name] = {who = who, ok = ok}
+    if not ok and not g.hook_audit_logged[origin_func_name] then
+        g.hook_audit_logged[origin_func_name] = true
+        g.vlog("{#FF6347}hook点検: %s の掛け先 %s が素に無い(パッチで消えた / 改名された)。このフックは動かない{/}",
+            who, origin_func_name)
+    end
+end
+
+-- tag はどの時点の集計か(init / mini_addons など)。filter を渡すと who が一致するものだけ数える。
+function g.hook_audit_report(tag, filter)
+    local total, missing = 0, {}
+    for name, rec in pairs(g.hook_audit) do
+        if not filter or rec.who == filter then
+            total = total + 1
+            if not rec.ok then
+                missing[#missing + 1] = rec.who .. ":" .. name
+            end
+        end
+    end
+    table.sort(missing)
+    if #missing == 0 then
+        g.vlog("hook点検[%s] 集計: 掛けた %d 件 / 素に無い 0 件", tag, total)
+    else
+        g.vlog("{#FF6347}hook点検[%s] 集計: 掛けた %d 件 / 素に無い %d 件: %s{/}", tag, total, #missing,
+            table.concat(missing, ", "))
+    end
+end
+
 function g.setup_hook_and_event(my_addon, origin_func_name, my_func_name, bool)
     g.FUNCS = g.FUNCS or {}
     local installed = g.EVENT_HOOKS[origin_func_name]
@@ -524,6 +570,10 @@ function g.setup_hook_and_event(my_addon, origin_func_name, my_func_name, bool)
             g.FUNCS[origin_func_name] = origin_func
         end
         local function hooked_function(...)
+            if not g.hook_audit_fired[origin_func_name] then
+                g.hook_audit_fired[origin_func_name] = true
+                g.vlog("hook発火: %s -> %s", origin_func_name, my_func_name)
+            end
             local original_results
             if bool == true then
                 original_results = {origin_func(...)}
@@ -552,6 +602,8 @@ function g.setup_hook_and_event(my_addon, origin_func_name, my_func_name, bool)
             g.vlog("setup_hook_and_event: %s は手前に別のフックが居るので張り直さない", origin_func_name)
         end
     end
+    -- 掛け先の素の実体は、最初に掛けたときに g.FUNCS へ控えたもの(掛け直し後の _G は自分のラッパ)
+    g.hook_audit_record(origin_func_name, nil, g.FUNCS[origin_func_name])
     if not g.REGISTER[origin_func_name .. my_func_name] then -- g.REGISTERはON_INIT内で都度初期化
         g.REGISTER[origin_func_name .. my_func_name] = true
         g.register_msg(origin_func_name, my_func_name)
@@ -615,6 +667,8 @@ function g.setup_hook(my_func, origin_func_name, owner)
     end
     local origin_func = _G[replace_name]
     funcs_map[origin_func_name] = origin_func
+    -- 控えた素の実体が nil なら、掛け先が素に無い(owner.label があればそれを who にする)
+    g.hook_audit_record(origin_func_name, owner and owner.label or nil, origin_func)
     local current = _G[origin_func_name]
     if current == my_func then
         g.hook_owner_add(origin_func_name, my_func)
@@ -1850,4 +1904,68 @@ function g.warehouse_put_confirm(tries, on_done)
             on_done(iesid, t)
         end
     end
+end
+
+-- ===== インベントリのタイトル帯に並べるアドオンのボタン =====
+-- 2026-12-25 のパッチでインベントリが作り直され、各アドオンが置いていた y=345 前後
+-- (旧来の装備欄の下の帯)はバッグのスロットの真ん中になった。空いている所が無いので、
+-- タイトル帯(高さ 44。左に「インベントリ」の見出し、右に ? と ×)の空きへ右から詰めて並べる。
+--
+-- 使い方: ボタンを作る / 消す / 出し入れした後に g.inventory_toolbar_layout() を呼ぶ。
+-- 並びは g.INV_TOOLBAR_ORDER の順(左から)。在って見えているものだけを詰める。
+-- **ここに名前を足し忘れたボタンは並べ直されない**(作った座標のまま残る)。
+g.INV_TOOLBAR_ORDER = {
+    "mcc", -- monster_card_changer
+    "cch_setting", "cch_in_btn", "cch_out_btn", -- cc_helper
+    "job_change_helper_toggle", -- job_change_helper
+    "icor_pic", -- goddess_icor_manager
+    "btn_pic", -- aethergem_manager
+    "no_check_btn" -- no_check
+}
+g.INV_TOOLBAR_RIGHT_MARGIN = 92 -- ? ボタン(右から 50、幅 34)の左に 8 空ける
+g.INV_TOOLBAR_LEFT_LIMIT = 250 -- 見出し「インベントリ」(x=46、幅 200)に被らない所まで
+g.INV_TOOLBAR_GAP = 4
+g.INV_TOOLBAR_TITLE_H = 44
+
+function g.inventory_toolbar_layout()
+    local inventory = ui.GetFrame("inventory")
+    if not inventory then
+        return
+    end
+    local right = inventory:GetWidth() - g.INV_TOOLBAR_RIGHT_MARGIN
+    local placed = {}
+    for i = #g.INV_TOOLBAR_ORDER, 1, -1 do
+        local name = g.INV_TOOLBAR_ORDER[i]
+        local ctrl = inventory:GetChild(name)
+        if ctrl and ctrl:IsVisible() == 1 then
+            local w, h = ctrl:GetWidth(), ctrl:GetHeight()
+            local x = right - w
+            if x < g.INV_TOOLBAR_LEFT_LIMIT then
+                g.vlog("{#FF6347}インベントリのボタン: %s がタイトル帯に収まらない(x=%d)。見出しに被る{/}", name, x)
+            end
+            ctrl:SetPos(x, math.floor((g.INV_TOOLBAR_TITLE_H - h) / 2) + 1)
+            right = x - g.INV_TOOLBAR_GAP
+            placed[#placed + 1] = string.format("%s@%d", name, x)
+        end
+    end
+    local summary = table.concat(placed, " ")
+    if g.inventory_toolbar_last ~= summary then
+        g.inventory_toolbar_last = summary
+        g.vlog("インベントリのボタンをタイトル帯へ並べた: %s", summary ~= "" and summary or "(なし)")
+    end
+end
+
+-- 旧来のインベントリの分類タブ(inventype_Tab。0=全部 1=装備 4=カード 6=ジェム …)を選ぶ。
+-- 2026-12-25 のパッチで inventype_Tab は「バッグの番号」の隠しタブになった(inventory.xml で visible="false"、
+-- 素の inventory.lua は GetSelectItemIndex をバッグの番号として読む)。分類のつもりで選ぶと
+-- 勝手に別のバッグへ切り替わるので、新しいインベントリ(分類ツリー inventree_* が無い)では何もしない。
+function g.inv_select_category_tab(tab, index)
+    if not tab then
+        return
+    end
+    local inventory = ui.GetFrame("inventory")
+    if inventory and GET_CHILD_RECURSIVELY(inventory, "inventree_Equip") == nil then
+        return
+    end
+    tab:SelectTab(index)
 end

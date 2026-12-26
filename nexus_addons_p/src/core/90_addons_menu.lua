@@ -1364,6 +1364,37 @@ local SYSMENU_FRAME_NAME = "sysmenu"
 local SYSMENU_BTN_NAME = "system"
 local SYSMENU_LIST_FRAME = "addons_menu_sysmenu_list"
 
+-- 2026-12-25 のパッチで右下のアイコン列が作り直され、ボタンは sysmenu 直下の 15 個から
+-- 子の groupbox "hudMenuDock" に入った 6 個のグループボタン(hudGroup_*)になった。
+-- 旧来の "system" も残っているが、素の SYSMENU_HUD_SYNC が SetAlpha(0) / EnableHitTest(0) で
+-- 見えなく・押せなくしている(sysmenu.lua の hudMenuLegacy)。そちらへ右クリックを付けても
+-- 誰も押せないので、新しい "hudGroup_system" を優先する。LBtnUpScp は旧来と同じ
+-- ui.ToggleFrame('apps') なので、左クリックの包み方はそのまま使える。
+-- 旧来の作りのクライアント(dock が無い)では従来どおり "system" を使う。
+local SYSMENU_DOCK_NAME = "hudMenuDock"
+local SYSMENU_HUD_BTN_NAME = "hudGroup_system"
+
+-- 右クリックを付けるボタンと、その画面座標を返す。取れなければ nil。
+-- 新しいボタンは dock の子なので GetX() は dock からの相対値になる。画面座標は GetGlobalX() で取る
+-- (素の SYSMENU_HUD_POSITION_BALLOONS も吹き出しの位置合わせにこれを使っている)。
+local function addons_menu_sysmenu_button(sysmenu)
+    if not sysmenu then
+        return nil
+    end
+    local dock = GET_CHILD(sysmenu, SYSMENU_DOCK_NAME)
+    local hud_btn = dock and GET_CHILD(dock, SYSMENU_HUD_BTN_NAME)
+    if hud_btn then
+        AUTO_CAST(hud_btn)
+        return hud_btn, hud_btn:GetGlobalX(), hud_btn:GetGlobalY(), SYSMENU_HUD_BTN_NAME
+    end
+    local btn = GET_CHILD(sysmenu, SYSMENU_BTN_NAME)
+    if btn then
+        AUTO_CAST(btn)
+        return btn, sysmenu:GetX() + btn:GetX(), sysmenu:GetY() + btn:GetY(), SYSMENU_BTN_NAME
+    end
+    return nil
+end
+
 -- 一覧のアイコンの大きさと配置間隔。システムメニュー(apps)の実寸に合わせてある。
 -- 定義は ui.ipf の fixframe/apps/apps.xml:
 --   ボタンは 44x44、margin は 5 / 50 / 95 / 140 / 185 / 230 = 45 刻み。
@@ -1439,12 +1470,11 @@ function _G.addons_menu_attach_to_sysmenu()
         g.vlog("addons_menu: sysmenu が取れないので右クリックを付けられない")
         return false
     end
-    local btn = GET_CHILD(sysmenu, SYSMENU_BTN_NAME)
+    local btn, _, _, btn_name = addons_menu_sysmenu_button(sysmenu)
     if not btn then
-        g.vlog("addons_menu: sysmenu の %s が取れない", SYSMENU_BTN_NAME)
+        g.vlog("addons_menu: sysmenu の %s も %s も取れない", SYSMENU_HUD_BTN_NAME, SYSMENU_BTN_NAME)
         return false
     end
-    AUTO_CAST(btn)
     -- 左クリックは「元の処理をそのまま行い、加えてこちらの一覧を閉じる」ようにしたいので、
     -- 元のスクリプト文字列を控えてから包む。実機では "ui.ToggleFrame('apps')" が入っている。
     -- 控えるのは自前の関数を入れる前だけ。付け直し(マップ移動ごと)で自分自身を
@@ -1464,7 +1494,7 @@ function _G.addons_menu_attach_to_sysmenu()
     -- ログは初回だけにして、マップ移動のたびに 1 行増えるのを避ける。
     if not g.addons_menu_sysmenu_attached then
         g.addons_menu_sysmenu_attached = true
-        g.vlog("addons_menu: sysmenu の %s に右クリックを設定した", SYSMENU_BTN_NAME)
+        g.vlog("addons_menu: sysmenu の %s に右クリックを設定した", btn_name)
     end
     return true
 end
@@ -1559,7 +1589,7 @@ end
 -- (☆や並べ方を変えた直後)にも呼べる。開閉の入口は上の toggle。
 function _G.addons_menu_sysmenu_open(silent)
     local sysmenu = ui.GetFrame(SYSMENU_FRAME_NAME)
-    local btn = sysmenu and GET_CHILD(sysmenu, SYSMENU_BTN_NAME)
+    local btn, btn_x, btn_y = addons_menu_sysmenu_button(sysmenu)
     if not btn then
         return
     end
@@ -1610,9 +1640,7 @@ function _G.addons_menu_sysmenu_open(silent)
     -- フレーム自体がクリックを受けずに下の UI へ抜けることがある。
     frame:EnableHitTest(1)
     frame:EnableHittestFrame(1)
-    -- ボタンの座標は sysmenu の中での相対値なので、フレームの位置を足して画面座標にする。
-    local btn_x = sysmenu:GetX() + btn:GetX()
-    local btn_y = sysmenu:GetY() + btn:GetY()
+    -- ボタンの画面座標(btn_x / btn_y)は addons_menu_sysmenu_button が返す。
     -- 右端をボタンに揃える。左へはみ出す分は画面内に収める。
     local pos_x = btn_x + btn:GetWidth() - width
     if pos_x < 0 then
