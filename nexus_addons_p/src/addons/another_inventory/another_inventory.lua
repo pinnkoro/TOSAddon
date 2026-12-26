@@ -20,6 +20,8 @@
 --     一覧の枠から一覧へ落としたものは自前の受け口(Another_inventory_on_drop)で止める。
 --   * 素の検索(SEARCH_CAP)に合わない品物は、一覧では薄くせずに出さない。
 --   * 一覧の上に装備の枠を 2 段で出す(旧来のインベントリの上にあった装備欄。キャラの絵は出さない)。
+--     左のボタンで「装備」と「外見」(ヘアコスなど)を切り替える。武器セットのボタンで、右クリックで
+--     装備する武器をどちらのセットへ入れるかを選べる(素の ITEM_EQUIP_MSG に部位を渡す)。
 --     枠は素の装備の部品(controlset の common_itemslotSet)をそのまま置き、並びだけ詰め直す。
 --     描くのは素の STATUS_EQUIP_SLOT_SET(装備の窓に渡す関数を inventory に渡す)なので、
 --     右クリックで外す(STATUS_SLOT_RBTNDOWN)・一覧から枠へ落として装備(STATUS_SLOT_DROP)・
@@ -35,19 +37,41 @@ g.AINV_ROOT = "ainv_root"
 g.AINV_JUMP = "ainv_jump"
 g.AINV_VIEW = "ainv_view"
 g.AINV_EQUIP = "ainv_equip"
--- 装備の枠の並び。文字列は装備の部位(素の部品の名前)、"|" は区切りの隙間。
--- 武器は素の部品が WEAPON_bg / SW_bg の中にあるので、入れ物ごと動かす
-g.AINV_EQUIP_ROWS = {{{
-    box = "WEAPON_bg",
-    spots = {"RH", "LH"}
-}, {
-    box = "SW_bg",
-    spots = {"RH_SUB", "LH_SUB"}
-}, "|", "SHIRT", "PANTS", "GLOVES", "BOOTS"},
-                     {"EARRING", "NECK", "RING1", "RING2", "SEAL", "|", "CORE", "ARK", "SHOULDER", "BELT", "RELIC"}}
+-- 装備の枠の並び。文字列は部位(素の部品の名前)、"|" は区切りの隙間。
+-- {box=...} は素の部品が入れ物(WEAPON_bg / SW_bg)の中にある武器で、入れ物ごと動かす。
+-- {set=n} は武器セットのボタン(右クリックで装備する武器をどちらのセットへ入れるか)。
+-- 装備(gbox_Equipped の中)と外見(gbox_Dressed の中)を、左のボタンで切り替える
+g.AINV_EQUIP_VIEWS = {
+    equip = {
+        box = "gbox_Equipped",
+        rows = {{{
+            set = 1
+        }, {
+            box = "WEAPON_bg",
+            spots = {"RH", "LH"}
+        }, {
+            set = 2
+        }, {
+            box = "SW_bg",
+            spots = {"RH_SUB", "LH_SUB"}
+        }, "|", "SHIRT", "PANTS", "GLOVES", "BOOTS"},
+                {"EARRING", "NECK", "RING1", "RING2", "SEAL", "|", "CORE", "ARK", "SHOULDER", "BELT", "RELIC"}}
+    },
+    look = {
+        box = "gbox_Dressed",
+        rows = {{"HAT", "HAT_T", "HAT_L", "|", "HAIR", "LENS"},
+                {"OUTER", "ARMBAND", "|", "SPECIALCOSTUME", "WING", "EFFECTCOSTUME", "DOLL"}}
+    }
+}
+g.AINV_EQUIP_VIEW_ORDER = {"equip", "look"}
 g.AINV_EQUIP_SLOT = 54 -- 装備の枠の大きさ(素は 50 / 60 が混ざっているのでそろえる)
 g.AINV_EQUIP_GAP = 4
 g.AINV_EQUIP_SEP = 14 -- "|" の幅
+g.AINV_EQUIP_SET_W = 22 -- 武器セットのボタンの幅
+g.AINV_EQUIP_TAB_W = 46 -- 左の「装備」「外見」のボタンの幅(下の一覧の左の列とそろえる)
+-- 隠す部品。帽子・かつら・サブ武器の「見た目に出す」切り替えは、状態の絵を素が装備の窓(inventory_old)の
+-- 側にしか描き直さず、ここに置くと押しても絵が変わらないので出さない
+g.AINV_EQUIP_HIDE = {"HAT_Visible", "HAT_T_Visible", "HAT_L_Visible", "HAIR_WIG_Visible", "LH_Visible", "HAIR_COLOR"}
 g.AINV_JUMP_W = 48 -- 左の列の幅(タブ絵 40 + スクロールバーにかからない余白)
 g.AINV_JUMP_STEP = 50 -- タブ絵(高さ 55)の送り。旧来の Another Warehouse と同じ
 g.AINV_SCROLL_W = 22 -- 一覧の右のスクロールバーのぶん
@@ -90,6 +114,7 @@ function another_inventory_on_init()
     g.setup_hook_and_event(g.addon, "INV_FIXED_NAMED_TAB_SELECT", "Another_inventory_INV_FIXED_NAMED_TAB_SELECT",
         true)
     g.setup_hook_and_event(g.addon, "INVENTORY_OPEN", "Another_inventory_INVENTORY_OPEN", true)
+    g.setup_hook(Another_inventory_ITEM_EQUIP_MSG, "ITEM_EQUIP_MSG")
     if g.settings.another_inventory.list_mode == 1 and inventory:IsVisible() == 1 then
         Another_inventory_show(true)
     end
@@ -296,12 +321,12 @@ function Another_inventory_view(inventory)
 end
 
 -- 一覧の上の装備の枠を作り、その高さを返す。作れなければ 0(一覧だけ出す)。
--- 素の部品(common_itemslotSet)を置き、使う部位だけを g.AINV_EQUIP_ROWS の並びへ詰め直して、
--- 残り(外形の欄・キャラの絵・武器の入れ替えボタン・装備したときの光など)は隠す
+-- 素の部品(common_itemslotSet)を置き、使う部位だけを g.AINV_EQUIP_VIEWS の並びへ詰め直して、
+-- 残り(キャラの絵・武器の入れ替えボタン・装備したときの光など)は隠す。
+-- 左に「装備」「外見」のボタンを置き、選んだほうの入れ物(gbox_Equipped / gbox_Dressed)だけを出す
 function Another_inventory_equip_panel(root, w)
-    local s, gap, sep = g.AINV_EQUIP_SLOT, g.AINV_EQUIP_GAP, g.AINV_EQUIP_SEP
-    local rows = g.AINV_EQUIP_ROWS
-    local h = gap + #rows * (s + gap) + gap
+    local s, gap = g.AINV_EQUIP_SLOT, g.AINV_EQUIP_GAP
+    local h = gap + 2 * (s + gap) + gap
     local panel = root:CreateOrGetControlSet("common_itemslotSet", g.AINV_EQUIP, 0, 0)
     if not panel then
         g.vlog("{#FF6347}another_inventory: 素の common_itemslotSet が作れないので装備の枠は出さない{/}")
@@ -311,21 +336,74 @@ function Another_inventory_equip_panel(root, w)
     panel:SetGravity(ui.LEFT, ui.TOP)
     panel:SetOffset(0, 0)
     panel:Resize(w, h)
-    local box = panel:GetChild("gbox_Equipped")
-    if not box then
-        g.vlog("{#FF6347}another_inventory: 素の gbox_Equipped が無いので装備の枠は出さない{/}")
-        DESTROY_CHILD_BYNAME(root, g.AINV_EQUIP)
-        return 0
+    local current = g.settings.another_inventory.equip_view
+    if not g.AINV_EQUIP_VIEWS[current] then
+        current = "equip"
     end
-    AUTO_CAST(box)
-    Another_inventory_equip_place(box, 0, 0, w, h)
-    local keep = {gbox_Equipped = true}
+    if not g.another_inventory_weapon_set then
+        -- 最初は今手に持っているセット(素の状態の窓と同じ読み方: 1 = サブ側)
+        local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine() or 0
+        g.another_inventory_weapon_set = line == 1 and 2 or 1
+    end
+    local keep = {}
+    local placed, hidden = 0, 0
+    local x0 = g.AINV_EQUIP_TAB_W + 4
+    for i, key in ipairs(g.AINV_EQUIP_VIEW_ORDER) do
+        local def = g.AINV_EQUIP_VIEWS[key]
+        local box = panel:GetChild(def.box)
+        if box then
+            AUTO_CAST(box)
+            keep[def.box] = key == current
+            Another_inventory_equip_place(box, x0, 0, w - x0, h)
+            -- 素の入れ物はスクロールバー付き。詰め直すと隠した部品のぶん中身が大きくなりスクロールが出る
+            box:EnableScrollBar(0)
+            box:SetScrollPos(0)
+            placed = placed + Another_inventory_equip_layout(box, def.rows, w - x0)
+        end
+        Another_inventory_equip_tab(panel, key, 2, gap + (i - 1) * (s + gap), key == current)
+        keep["ainv_equip_tab_" .. key] = true
+    end
+    -- panel の直下は、選んだほうの入れ物と左のボタンだけを出す(キャラの絵・素のタブなどは隠す)。
+    -- 入れ物の中の部品の出し入れは Another_inventory_equip_layout が決める
+    for i = 0, panel:GetChildCount() - 1 do
+        local child = panel:GetChildByIndex(i)
+        if child then
+            if keep[child:GetName()] == true then
+                child:ShowWindow(1)
+            else
+                child:ShowWindow(0)
+                hidden = hidden + 1
+            end
+        end
+    end
+    for _, name in ipairs(g.AINV_EQUIP_HIDE) do
+        local ctrl = GET_CHILD_RECURSIVELY(panel, name)
+        if ctrl then
+            ctrl:ShowWindow(0)
+        end
+    end
+    local sig = current .. placed
+    if g.another_inventory_equip_logged ~= sig and
+        g.vlog("another_inventory: 装備の枠(%s) %d 部位を並べた(隠した部品 %d 高さ %d 武器セット %d)", current, placed,
+            hidden, h, g.another_inventory_weapon_set) then
+        g.another_inventory_equip_logged = sig
+    end
+    return h
+end
+
+-- 1 つの入れ物の中を、rows の並びへ詰め直す。置いた部位の数を返す。
+-- 置かなかった部品(装備したときの光・武器の入れ替えボタンなど)は隠す
+function Another_inventory_equip_layout(box, rows, w)
+    local s, gap, sep, set_w = g.AINV_EQUIP_SLOT, g.AINV_EQUIP_GAP, g.AINV_EQUIP_SEP, g.AINV_EQUIP_SET_W
+    local keep = {}
     local placed = 0
     for r, row in ipairs(rows) do
         local row_w = 0
         for _, entry in ipairs(row) do
             if entry == "|" then
                 row_w = row_w + sep
+            elseif type(entry) == "table" and entry.set then
+                row_w = row_w + set_w + gap
             else
                 local n = type(entry) == "table" and #entry.spots or 1
                 row_w = row_w + n * (s + gap)
@@ -336,12 +414,20 @@ function Another_inventory_equip_panel(root, w)
         for _, entry in ipairs(row) do
             if entry == "|" then
                 x = x + sep
+            elseif type(entry) == "table" and entry.set then
+                Another_inventory_weapon_set_button(box, entry.set, x, y, set_w, s)
+                keep["ainv_wset_" .. entry.set] = true
+                x = x + set_w + gap
             elseif type(entry) == "table" then
                 -- 武器: 入れ物(WEAPON_bg / SW_bg)を枠 2 つぶんの大きさにして、中に並べる
                 local holder = GET_CHILD_RECURSIVELY(box, entry.box)
                 if holder then
+                    AUTO_CAST(holder)
                     keep[entry.box] = true
                     Another_inventory_equip_place(holder, x, y, #entry.spots * (s + gap) - gap, s)
+                    holder:EnableScrollBar(0)
+                    holder:SetScrollPos(0)
+                    holder:ShowWindow(1)
                     for i, spot in ipairs(entry.spots) do
                         placed = placed + Another_inventory_equip_spot(holder, spot, (i - 1) * (s + gap), 0, keep)
                     end
@@ -360,23 +446,123 @@ function Another_inventory_equip_panel(root, w)
             end
         end
     end
-    -- 使わない部品を隠す(panel の直下・gbox_Equipped と武器の入れ物の中)
-    local hidden = 0
-    for _, parent in ipairs({panel, box, GET_CHILD_RECURSIVELY(box, "WEAPON_bg"), GET_CHILD_RECURSIVELY(box, "SW_bg")}) do
+    -- 入れ物の中で、置かなかった部品を隠す(武器の入れ物の中も)
+    local parents = {box}
+    for _, name in ipairs({"WEAPON_bg", "SW_bg"}) do
+        local holder = box:GetChild(name)
+        if holder then
+            parents[#parents + 1] = holder
+        end
+    end
+    for _, parent in ipairs(parents) do
         AUTO_CAST(parent)
         for i = 0, parent:GetChildCount() - 1 do
             local child = parent:GetChildByIndex(i)
-            if child and not keep[child:GetName()] then
-                child:ShowWindow(0)
-                hidden = hidden + 1
+            if child then
+                child:ShowWindow(keep[child:GetName()] and 1 or 0)
             end
         end
     end
-    if g.another_inventory_equip_logged ~= placed and
-        g.vlog("another_inventory: 装備の枠 %d 部位を並べた(隠した部品 %d 高さ %d)", placed, hidden, h) then
-        g.another_inventory_equip_logged = placed
+    return placed
+end
+
+-- 左の「装備」「外見」のボタン
+function Another_inventory_equip_tab(panel, key, x, y, selected)
+    local labels = g.lang == "Japanese" and {
+        equip = "装備",
+        look = "外見"
+    } or {
+        equip = "Equip",
+        look = "Look"
+    }
+    local btn = panel:CreateOrGetControl("button", "ainv_equip_tab_" .. key, x, y, g.AINV_EQUIP_TAB_W, g.AINV_EQUIP_SLOT)
+    AUTO_CAST(btn)
+    btn:SetGravity(ui.LEFT, ui.TOP)
+    btn:SetOffset(x, y)
+    btn:Resize(g.AINV_EQUIP_TAB_W, g.AINV_EQUIP_SLOT)
+    btn:SetSkinName("test_pvp_btn")
+    btn:SetText(string.format("{ol}{s15}%s%s{/}{/}", selected and "{#FFD800}" or "{#AAAAAA}", labels[key]))
+    btn:SetColorTone(selected and "FFFFFFFF" or "FF888888")
+    btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_equip_tab_click")
+    btn:SetEventScriptArgString(ui.LBUTTONUP, key)
+    btn:ShowWindow(1)
+end
+
+function Another_inventory_equip_tab_click(frame, ctrl, key, num)
+    if not g.AINV_EQUIP_VIEWS[key] or g.settings.another_inventory.equip_view == key then
+        return
     end
-    return h
+    g.settings.another_inventory.equip_view = key
+    _nexus_addons_p_save_settings()
+    g.vlog("another_inventory: 装備の枠を %s に切り替えた", key)
+    local view = Another_inventory_view_visible()
+    local root = view and view:GetParent()
+    if root then
+        Another_inventory_equip_panel(root, root:GetWidth())
+        Another_inventory_equip_redraw(root:GetTopParentFrame())
+    end
+end
+
+-- 武器セットのボタン。押したセットへ、右クリックで装備する武器を入れる(Another_inventory_ITEM_EQUIP_MSG)
+function Another_inventory_weapon_set_button(box, set, x, y, w, h)
+    local btn = box:CreateOrGetControl("button", "ainv_wset_" .. set, x, y, w, h)
+    AUTO_CAST(btn)
+    btn:SetGravity(ui.LEFT, ui.TOP)
+    btn:SetOffset(x, y)
+    btn:Resize(w, h)
+    btn:SetSkinName("test_pvp_btn")
+    local selected = g.another_inventory_weapon_set == set
+    btn:SetText(string.format("{ol}{s16}%s%d{/}{/}", selected and "{#FFD800}" or "{#AAAAAA}", set))
+    btn:SetColorTone(selected and "FFFFFFFF" or "FF888888")
+    btn:SetTextTooltip(g.lang == "Japanese" and
+                           string.format("{ol}武器セット %d{nl}選ぶと、一覧で右クリックした武器をこのセットに装備します", set) or
+                           string.format("{ol}Weapon set %d{nl}Right-clicked weapons in the list are equipped to this set", set))
+    btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_weapon_set_click")
+    btn:SetEventScriptArgNumber(ui.LBUTTONUP, set)
+    btn:ShowWindow(1)
+end
+
+function Another_inventory_weapon_set_click(frame, ctrl, str, set)
+    g.another_inventory_weapon_set = set
+    g.vlog("another_inventory: 右クリックで装備する武器のセットを %d にした", set)
+    local box = ctrl:GetParent()
+    if box then
+        for _, n in ipairs({1, 2}) do
+            local btn = box:GetChild("ainv_wset_" .. n)
+            if btn then
+                Another_inventory_weapon_set_button(box, n, btn:GetX(), btn:GetY(), btn:GetWidth(), btn:GetHeight())
+            end
+        end
+    end
+end
+
+-- 右クリックでの装備(素の ITEM_EQUIP_MSG。装備先を決めずに呼ばれる)のうち、一覧を出している間の武器だけ、
+-- 選んだ武器セットの部位を渡す。部位は素のドラッグ(STATUS_SLOT_DROP)と同じく枠の名前(RH / RH_SUB …)。
+-- それ以外はそのまま素へ渡す
+function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click, ...)
+    if slot_name == nil and from_right_click and inv_item then
+        local spot = Another_inventory_weapon_spot(inv_item)
+        if spot then
+            g.vlog("another_inventory: 右クリックの武器を武器セット %d(%s)へ装備する", g.another_inventory_weapon_set, spot)
+            slot_name = spot
+        end
+    end
+    return g.FUNCS["ITEM_EQUIP_MSG"](inv_item, slot_name, from_right_click, ...)
+end
+
+function Another_inventory_weapon_spot(inv_item)
+    if not Another_inventory_active() or not g.another_inventory_weapon_set or not Another_inventory_view_visible() then
+        return nil
+    end
+    local obj = GetIES(inv_item:GetObject())
+    local default = TryGetProp(obj, "DefaultEqpSlot", "None")
+    local sub = g.another_inventory_weapon_set == 2
+    if default == "RH" or default == "RH LH" then
+        return sub and "RH_SUB" or "RH"
+    elseif default == "LH" then
+        return sub and "LH_SUB" or "LH"
+    end
+    return nil
 end
 
 -- 部位 1 つ(枠と、空のときの下絵 <部位>_bg)を置く。置けたら 1

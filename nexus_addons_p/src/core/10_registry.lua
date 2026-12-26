@@ -113,6 +113,7 @@ g._nexus_addons_p = {{
         config_func = "",
         old_init_func = "",
         list_mode = 0, -- 1 = カテゴリ別の一覧で表示中(タイトル帯のボタンで切り替え)
+        equip_view = "equip", -- 一覧の上の枠: "equip" = 装備 / "look" = 外見(ヘアコスなど)
         collapsed = {} -- 畳んだ見出し(タグ / "タグ/小分類" → true)
     }
 }, {
