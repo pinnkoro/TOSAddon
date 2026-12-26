@@ -1463,12 +1463,14 @@ end
 -- 右クリックの案内を足したツールチップ。characters_item_serch が inven ボタンへ
 -- 同じことをしているので、書式(1 行目に元の説明、2 行目に右クリックの案内)を揃える。
 local function addons_menu_sysmenu_tooltip(lang)
+    -- **1 行にすること。** 新しい HUD の一覧はボタンのすぐ上に出るので、2 行の案内だと
+    -- 一覧の一番下の行がツールチップに隠れる(実機で確認。素の 1 行の案内なら一覧の下の余白に収まる)
     if lang == "Japanese" then
-        return "{@st59}システムメニュー (ESC){nl}右クリック: Addons Menu"
+        return "{@st59}システムメニュー (ESC) / 右クリック: Addons Menu"
     elseif lang == "kr" then
-        return "{@st59}시스템 메뉴 (ESC){nl}Right click: Addons Menu"
+        return "{@st59}시스템 메뉴 (ESC) / Right click: Addons Menu"
     end
-    return "{@st59}System Menu (ESC){nl}Right click: Addons Menu"
+    return "{@st59}System Menu (ESC) / Right click: Addons Menu"
 end
 
 function _G.addons_menu_attach_to_sysmenu()
@@ -1591,6 +1593,13 @@ function _G.addons_menu_sysmenu_toggle()
         g.addons_menu_ctx_closed_at = nil
         return
     end
+    -- 開いたままなら閉じるだけ(右クリックでは素が閉じないため)
+    if g.addons_menu_ctx_open then
+        g.addons_menu_ctx_open = nil
+        ui.CloseAllContextMenu()
+        g.vlog("addons_menu: 右クリックでシステムメニューの一覧を閉じた(新しい HUD の形)")
+        return
+    end
     local existing = ui.GetFrame(SYSMENU_LIST_FRAME)
     if existing and existing:IsVisible() == 1 then
         addons_menu_sysmenu_close()
@@ -1619,6 +1628,7 @@ function _G.addons_menu_ctx_click(func_name)
         g.vlog("addons_menu: 項目の関数が見つからない (%s)", tostring(func_name))
         return
     end
+    g.addons_menu_ctx_open = nil
     local sysmenu = ui.GetFrame(SYSMENU_FRAME_NAME)
     local btn = addons_menu_sysmenu_button(sysmenu)
     local ok, err = pcall(func, sysmenu, btn, "", 0)
@@ -1627,8 +1637,15 @@ function _G.addons_menu_ctx_click(func_name)
     end
 end
 
+-- コンテキストメニューが閉じたとき(外をクリック・左クリック・行を押した)に素から呼ばれる。
+-- **右クリックでは閉じない**(実機: 2 回目の右クリックでも閉じた通知が来ず、開き直していた)ので、
+-- 開いているかどうかは g.addons_menu_ctx_open で自分で持ち、toggle で見る
 function _G.addons_menu_ctx_closed()
     g.addons_menu_ctx_closed_at = imcTime.GetAppTime()
+    if g.addons_menu_ctx_open then
+        g.addons_menu_ctx_open = nil
+        g.vlog("addons_menu: システムメニューの一覧が閉じた(新しい HUD の形)")
+    end
 end
 
 -- 1 行ぶんの文字列。他アドオンが image({img ...} の文字列)で登録した項目はそのまま使う
@@ -1683,6 +1700,7 @@ local function addons_menu_sysmenu_open_context(btn)
     context:SetOffset(x - mouse_x, y - mouse_y)
     ui.SetContextInactiveScp(context, "addons_menu_ctx_closed()")
     ui.OpenContextMenu(context)
+    g.addons_menu_ctx_open = true
     g.vlog("addons_menu: システムメニューの一覧を開いた(新しい HUD の形) 項目=%d 幅=%d 高さ=%d 位置=%d,%d", #items,
         width, context:GetHeight(), x, y)
     return true

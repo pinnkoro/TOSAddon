@@ -33,9 +33,10 @@ local function characters_item_serch_inven_tooltip(lang, enabled, kind)
     if not enabled then
         return base
     end
+    -- 1 行にする。新しい HUD の一覧はボタンのすぐ上に出るので、2 行だと一番下の行が隠れる
     return base ..
-               (lang == "Japanese" and "{nl}右クリック: Characters Item Search" or
-                   "{nl}Right click: Characters Item Search")
+               (lang == "Japanese" and " / 右クリック: Characters Item Search" or
+                   " / Right click: Characters Item Search")
 end
 
 -- 右クリックを付けるボタン。2026-12-25 のパッチで右下のアイコン列が作り直され、
