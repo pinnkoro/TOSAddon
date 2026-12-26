@@ -334,10 +334,17 @@ end
 function Another_inventory_sysmenu_overlap(inventory, full)
     local menu = ui.GetFrame("sysmenu")
     if not menu or menu:IsVisible() == 0 then
+        if g.another_inventory_sysmenu_logged ~= "hidden" and
+            g.vlog("another_inventory: システムメニューが出ていないので縮めない") then
+            g.another_inventory_sysmenu_logged = "hidden"
+        end
         return 0
     end
-    local left = inventory:GetGlobalX()
-    local right = left + inventory:GetWidth()
+    -- 横の範囲は、インベントリの今の位置ではなくシステムメニューの右端から測る。インベントリは開くときに
+    -- 右から滑り込んでくる(inventory.xml の open="pip")ので、開いた直後の位置は画面の外にあり、
+    -- それで測ると重なるボタンが 1 つも無いことになって縮まなかった(実機で、開き直したときに発生)
+    local right = menu:GetGlobalX() + menu:GetWidth()
+    local left = right - inventory:GetWidth()
     local top, top_name
     for i = 0, menu:GetChildCount() - 1 do
         local child = menu:GetChildByIndex(i)
@@ -352,6 +359,10 @@ function Another_inventory_sysmenu_overlap(inventory, full)
         end
     end
     if not top then
+        if g.another_inventory_sysmenu_logged ~= "none" and
+            g.vlog("another_inventory: システムメニューのボタンが窓の下に見つからない(x=%d〜%d)ので縮めない", left, right) then
+            g.another_inventory_sysmenu_logged = "none"
+        end
         return 0
     end
     local bottom = inventory:GetGlobalY() + full
