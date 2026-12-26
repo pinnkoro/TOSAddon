@@ -19,6 +19,9 @@
 --     「素のバッグの枠でない所から来た品物」を装備欄からのドラッグとみなして item.UnEquip を呼ぶので、
 --     一覧の枠から一覧へ落としたものは自前の受け口(Another_inventory_on_drop)で止める。
 --   * 素の検索(SEARCH_CAP)に合わない品物は、一覧では薄くせずに出さない。
+--   * アーキオロジーの「遺物」は、展示スロット(1 / 2 / 3 / その他)ごとの小見出しに分け、
+--     等級 → 効果 → 数値の順に並べる(2026-12-25 の刷新で Archeology Helper から外した機能。
+--     バッグ表示では枠と位置がずれるので出せなかったが、一覧は品物を 1 つずつ置くのでずれない)。
 --   * 一覧を出している間は、インベントリの窓の下端を画面右下のシステムメニューの上まで縮める
 --     (素のインベントリは画面の高さいっぱいで、システムメニューを覆っている)。
 --     縮めるのは窓と下地(bg3)だけで、下の段(検索欄・シルバー)は窓の下端に付いて一緒に上がる。
@@ -94,6 +97,46 @@ g.AINV_HEADER_H = 30
 g.AINV_SUB_HEADER_H = 26
 g.AINV_INDENT = 12
 g.AINV_GAP = 6
+-- 遺物(ClassName が Arc_ で始まる)の展示スロット。archeology_base_list の ExhibitSlotType → 番号
+g.AINV_RELIC_SLOTS = {
+    ForgottenGoddess = 1,
+    NamelessAncestor = 2,
+    Unreturned = 3
+}
+-- 遺物の並び。等級(ClassName の末尾)、効果の大分類、効果ごとの重み。
+-- 大分類と効果の重みは素の archeology_exhibition.lua の local(ARCEX_EFFECT_CATEGORY_INFO /
+-- GET_EFFECT_SORT_WEIGHT)で外から読めないので写す(以前 Archeology Helper が持っていた表と同じ)
+g.AINV_RELIC_RANK = {
+    _R = 3,
+    _M = 2,
+    _N = 1
+}
+g.AINV_RELIC_CATEGORY = {
+    Arch = 10,
+    Combat = 20,
+    Special = 30
+}
+g.AINV_RELIC_EFFECT = {
+    ARCHEOLOGY_RARE_CHANCE = 10,
+    ARCHEOLOGY_DETECTING = 20,
+    ARCHEOLOGY_COIN_GAIN = 30,
+    ARCHEOLOGY_SPECIAL_REWARD = 40,
+    ARCHEOLOGY_MON_FIND = 50,
+    ARCHEOLOGY_DOUBLE_DROP = 60,
+    ARCHEOLOGY_MON_DROP_RATE = 70,
+    ARCHEOLOGY_HP_BONUS = 100,
+    ARCHEOLOGY_DEF_BONUS = 110,
+    ARCHEOLOGY_MDEF_BONUS = 120,
+    ARCHEOLOGY_DODGE = 130,
+    ARCHEOLOGY_CRIT_RES = 140,
+    ARCHEOLOGY_BLOCK_PEN = 150,
+    ARCHEOLOGY_HP_ON_KILL = 160,
+    ARCHEOLOGY_MOVE_SPEED = 165,
+    ARCHEOLOGY_PORTAL_MOVE_SPEED = 166,
+    ARCHEOLOGY_DMG_REDUCE = 210
+}
+g.AINV_RELIC_DETAIL = "Artifact" -- 素の INV_GET_ITEM_TAG で遺物が入る小分類
+g.AINV_RELIC_PREFIX = "Artifact_S" -- 展示スロットごとに分けた小分類のキー(Artifact_S1 … / その他は Artifact_S0)
 -- 一覧の作り直しを待つ時間(秒)。品物が続けて動くときに 1 回にまとめる
 g.AINV_REFRESH_DELAY = 0.2
 -- システムメニューの上に空ける隙間と、縮める量の上限(測り損ねたときに窓が潰れないように)
@@ -826,6 +869,11 @@ function Another_inventory_label(key)
 end
 
 function Another_inventory_detail_order(tag, detail)
+    -- 展示スロットごとの遺物は、素の「遺物」の位置に 1 → 2 → 3 → その他 の順で並べる
+    local slot = Another_inventory_relic_detail_slot(detail)
+    if slot then
+        return Another_inventory_detail_order(tag, g.AINV_RELIC_DETAIL) + (slot == 0 and 4 or slot) / 10
+    end
     local list = (g.AWH_TAG_DETAILS or {})[tag] or {}
     for i, known in ipairs(list) do
         if known == detail then
@@ -833,6 +881,103 @@ function Another_inventory_detail_order(tag, detail)
         end
     end
     return #list + 1
+end
+
+-- 小見出しの名前。展示スロットごとの遺物は「遺物 1スロット」など(以前の Archeology Helper と同じ名前)
+function Another_inventory_detail_label(detail)
+    local slot = Another_inventory_relic_detail_slot(detail)
+    if not slot then
+        return Another_inventory_label(detail)
+    end
+    local is_jp = g.lang == "Japanese"
+    if slot == 0 then
+        return is_jp and "遺物 その他" or "Relics - Other"
+    end
+    return is_jp and string.format("遺物 %dスロット", slot) or string.format("Relics - Slot %d", slot)
+end
+
+-- 小分類のキーが展示スロットごとの遺物なら、その番号(その他は 0)
+function Another_inventory_relic_detail_slot(detail)
+    if type(detail) ~= "string" or string.sub(detail, 1, #g.AINV_RELIC_PREFIX) ~= g.AINV_RELIC_PREFIX then
+        return nil
+    end
+    return tonumber(string.sub(detail, #g.AINV_RELIC_PREFIX + 1))
+end
+
+-- 遺物の展示スロット(1 / 2 / 3、展示に入らない遺物は 0)。遺物でなければ nil。
+-- ClassName は「系統名 + 等級(_N / _M / _R)」で、系統名から archeology_base_list の行を引く
+-- (素の GET_ARCEX_SLOT_INFO_BY_ITEM_CLASS と同じ引き方。Archeology Helper の番号の印とも同じ)
+function Another_inventory_relic_slot(item_cls)
+    local class_name = TryGetProp(item_cls, "ClassName", "None")
+    if type(class_name) ~= "string" or string.sub(class_name, 1, 4) ~= "Arc_" then
+        return nil
+    end
+    if not (shared_archeology and shared_archeology.get_base_profile and GET_ARCHEOLOGY_RELIC_FAMILY_CLASS_NAME) then
+        return 0
+    end
+    local profile = shared_archeology.get_base_profile(GET_ARCHEOLOGY_RELIC_FAMILY_CLASS_NAME(class_name))
+    return profile and g.AINV_RELIC_SLOTS[profile.exhibitSlotType or "None"] or 0
+end
+
+-- 遺物 1 つの並びの鍵。rank = 等級(高いほど前)、opts = 効果の並び(接頭 → 接尾。素のツールチップと同じ)
+function Another_inventory_relic_key(item_cls)
+    local class_name = TryGetProp(item_cls, "ClassName", "None")
+    local key = {
+        rank = g.AINV_RELIC_RANK[string.sub(class_name, -2)] or 0,
+        opts = {},
+        class_name = class_name
+    }
+    local metas = {}
+    for _, prop in ipairs({"Arc_Prefix", "Arc_Suffix"}) do
+        local meta = TryGetProp(item_cls, prop, "None")
+        if meta ~= nil and meta ~= "" and meta ~= "None" then
+            metas[#metas + 1] = meta
+        end
+    end
+    if #metas == 0 or type(GET_ARCHEOLOGY_OPTION_INFO) ~= "function" then
+        return key
+    end
+    for _, opt in ipairs(GET_ARCHEOLOGY_OPTION_INFO(table.concat(metas, ",")) or {}) do
+        local category = type(GET_ARCHEOLOGY_EXHIBITION_EFFECT_CATEGORY_KEY) == "function" and
+                             GET_ARCHEOLOGY_EXHIBITION_EFFECT_CATEGORY_KEY(opt.tag) or "Combat"
+        key.opts[#key.opts + 1] = {
+            category = g.AINV_RELIC_CATEGORY[category] or 99,
+            weight = g.AINV_RELIC_EFFECT[opt.tag] or 999,
+            tag = tostring(opt.tag),
+            value = tonumber(opt.value) or 0
+        }
+    end
+    return key
+end
+
+-- 遺物の並び: 等級の高い順 → 効果(1 つ目から順に、大分類 → 効果の種類 → 数値の高い順)→ 通常の並び
+function Another_inventory_relic_before(a, b)
+    local x, y = a.relic, b.relic
+    if not x or not y then
+        return Another_inventory_before(a, b)
+    end
+    if x.rank ~= y.rank then
+        return x.rank > y.rank
+    end
+    for i = 1, math.max(#x.opts, #y.opts) do
+        local p, q = x.opts[i], y.opts[i]
+        if not p or not q then
+            return p ~= nil -- 効果の多いほうを前へ
+        end
+        if p.category ~= q.category then
+            return p.category < q.category
+        elseif p.weight ~= q.weight then
+            return p.weight < q.weight
+        elseif p.tag ~= q.tag then
+            return p.tag < q.tag
+        elseif p.value ~= q.value then
+            return p.value > q.value
+        end
+    end
+    if x.class_name ~= y.class_name then
+        return x.class_name < y.class_name
+    end
+    return Another_inventory_before(a, b)
 end
 
 -- 大見出しの並び = 素のフィルタの並び(INV_GET_ITEM_TAGS)。どれにも当たらないものは末尾の「その他」
@@ -919,7 +1064,7 @@ function Another_inventory_build(view, to_top)
     end
     -- 品物を集める
     local groups = {}
-    local total, shown = 0, 0
+    local total, shown, relics = 0, 0, 0
     local inv_list = session.GetInvItemList()
     local guids = inv_list:GetGuidList()
     for i = 0, guids:Count() - 1 do
@@ -928,6 +1073,12 @@ function Another_inventory_build(view, to_top)
             local obj = inv_item:GetObject()
             local item_cls = obj and GetIES(obj)
             local tag, detail = Another_inventory_classify(item_cls)
+            local relic_slot = (tag == "Archeology" and detail == g.AINV_RELIC_DETAIL) and
+                                   Another_inventory_relic_slot(item_cls) or nil
+            if relic_slot then
+                detail = g.AINV_RELIC_PREFIX .. relic_slot
+                relics = relics + 1
+            end
             if tag then
                 total = total + 1
                 local name = Another_inventory_item_name(item_cls)
@@ -954,7 +1105,8 @@ function Another_inventory_build(view, to_top)
                         level = tonumber(TryGetProp(item_cls, "UseLv", 0)) or 0,
                         name = name,
                         class_id = item_cls.ClassID,
-                        index = inv_item.invIndex or 0
+                        index = inv_item.invIndex or 0,
+                        relic = relic_slot and Another_inventory_relic_key(item_cls) or nil
                     }
                     group.count = group.count + 1
                 end
@@ -1000,7 +1152,8 @@ function Another_inventory_build(view, to_top)
                 end)
                 for _, dkey in ipairs(details) do
                     local list = group.details[dkey]
-                    table.sort(list, Another_inventory_before)
+                    table.sort(list, Another_inventory_relic_detail_slot(dkey) and Another_inventory_relic_before or
+                        Another_inventory_before)
                     local sub_key = tag .. "/" .. tostring(dkey or "None")
                     local sub_collapsed = false
                     -- 小分類の無いタグ(入場券・コインなど)は、同じ名前の見出しを 2 段続けて出さない
@@ -1008,7 +1161,8 @@ function Another_inventory_build(view, to_top)
                         sub_collapsed = collapsed[sub_key] == true
                         Another_inventory_header(view, "ainv_sh_" .. tag .. "_" .. dkey, y, 4 + g.AINV_INDENT,
                             width - g.AINV_INDENT, g.AINV_SUB_HEADER_H,
-                            string.format("%s (%d)", Another_inventory_label(dkey), #list), sub_key, sub_collapsed, 16)
+                            string.format("%s (%d)", Another_inventory_detail_label(dkey), #list), sub_key,
+                            sub_collapsed, 16)
                         y = y + g.AINV_SUB_HEADER_H
                     end
                     if not sub_collapsed then
@@ -1037,10 +1191,11 @@ function Another_inventory_build(view, to_top)
     view:InvalidateScrollBar()
     -- 判断材料: 一覧が空や欠けに見えるとき、分類で落ちたのか、検索で絞られたのかを分けるため。
     -- 品物が動くたびに走るので、件数が変わったときだけ出す
-    local log_key = string.format("%d/%d/%s/%d", total, shown, cap, slotsets)
+    local log_key = string.format("%d/%d/%s/%d/%d", total, shown, cap, slotsets, relics)
     if g.another_inventory_last_log ~= log_key then
         g.another_inventory_last_log = log_key
-        g.vlog("another_inventory: 一覧 全 %d 件 表示 %d 件 検索=%q 枠の組 %d 高さ %d", total, shown, cap, slotsets, y)
+        g.vlog("another_inventory: 一覧 全 %d 件 表示 %d 件 検索=%q 枠の組 %d 高さ %d 遺物 %d(展示スロットで分けた)",
+            total, shown, cap, slotsets, y, relics)
     end
 end
 
