@@ -293,7 +293,12 @@ end
 -- archeology_helper も、SHOW_INDUNENTER_DIALOG は quickslot_operate も購読している。
 -- まとめ版の実装は同じグローバルに何度掛けても控えを取り直さないので、二重にはならない。
 function g.setup_hook_and_event(my_addon, origin_func_name, my_func_name, bool)
+    -- フック点検(core の g.hook_audit_record)で mini_addons の分と分かるようにする。
+    -- GAME_START_3SEC から掛けるものはまとめ版の初期化ループの外なので、ここで入れないと「?」になる
+    local prev_who = core_g.hook_audit_current
+    core_g.hook_audit_current = "mini_addons"
     core_g.setup_hook_and_event(my_addon, origin_func_name, my_func_name, bool)
+    core_g.hook_audit_current = prev_who
     -- 個別版のコードは元の関数を g.FUNCS[...] から直接呼ぶので、まとめ版が退避した実体を写す。
     -- 既に値があるときは触らない: g.setup_hook(置換方式)で控えた実体を上書きすると、
     -- 自分自身を呼んで無限再帰になる(NOTICE_ON_MSG は置換とイベントの両方を掛けている)。

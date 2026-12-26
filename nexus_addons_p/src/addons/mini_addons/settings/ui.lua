@@ -587,7 +587,7 @@ function Mini_addons_ISCHECK(frame, ctrl, argStr, argNum)
             elseif setting_name == "inventory_mod" then
                 local inventory = ui.GetFrame("inventory")
                 local tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-                tab:SelectTab(0)
+                core_g.inv_select_category_tab(tab, 0)
                 local tab_index = tab:GetSelectItemIndex()
                 inventory:SetUserValue("TRY", 0)
                 g.inven_tbl = {}

@@ -88,7 +88,8 @@ function Aethergem_manager_frame_init()
     local inventory = ui.GetFrame('inventory')
     local item_cls = GetClassByType('Item', 850006)
     local icon_img = GET_ITEM_ICON_IMAGE(item_cls, 'Icon')
-    local btn_pic = inventory:CreateOrGetControl('picture', "btn_pic", 470, 345, 30, 30)
+    -- 置き場所はタイトル帯(g.inventory_toolbar_layout が並べる)
+    local btn_pic = inventory:CreateOrGetControl('picture', "btn_pic", 0, 0, 30, 30)
     AUTO_CAST(btn_pic)
     btn_pic:SetImage(icon_img)
     btn_pic:SetEnableStretch(1)
@@ -102,6 +103,7 @@ function Aethergem_manager_frame_init()
     else
         btn_pic:ShowWindow(1)
     end
+    g.inventory_toolbar_layout()
 end
 
 function Aethergem_manager_gem_setting_close(setting_frame, close, str, num)

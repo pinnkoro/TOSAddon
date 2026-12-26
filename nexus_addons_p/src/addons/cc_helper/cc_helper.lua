@@ -582,6 +582,7 @@ function Cc_helper_ACCOUNTWAREHOUSE_CLOSE(my_frame, my_msg)
     -- 搬入の途中で倉庫を閉じると搬入は止まる(ボタンごと消えて step 7 へ来ない)。
     -- 搬入が終わった後の自動クローズでもここを通るが、そのときは記録はもう無い。
     Cc_helper_in_run_discard("倉庫を閉じた")
+    Cc_helper_status_close()
     local accountwarehouse = ui.GetFrame("accountwarehouse")
     accountwarehouse:RemoveChild("cch_in_btn")
     accountwarehouse:RemoveChild("cch_out_btn")
@@ -590,6 +591,7 @@ function Cc_helper_ACCOUNTWAREHOUSE_CLOSE(my_frame, my_msg)
     inventory:RemoveChild("cch_in_btn") -- "setting"
     inventory:RemoveChild("cch_out_btn")
     inventory:RemoveChild("cch_setting")
+    g.inventory_toolbar_layout()
     local cch_setting = ui.GetFrame(addon_name_lower .. "cch_setting")
     if cch_setting then
         Cc_helper_setting_frame_close(cch_setting)
@@ -637,10 +639,28 @@ function Cc_helper_frame_init()
     Cc_helper_inventory_btn_init()
 end
 
+-- 倉庫に置く CCH のボタン 3 つ(終了後に閉じる / 搬入 / 搬出)の位置。
+-- 2026-12-25 のパッチの後、旧来の y=120 は素の「基本倉庫拡張」(gbox の extend。倉庫の y=102〜132 の右端)に被る。
+--   * Another Warehouse が有効なら、AWH の操作ボタンと同じ段(gbox の y=67 → 倉庫の y=168)の、
+--     件数表示(awh_count_text)の右に並べる
+--   * 無効なら、素の段(倉庫の y=102。左の「倉庫」の文字と右の件数表示の間)に置く
+-- (素の gbox は margin 12,101。accountwarehouse.xml)
+function Cc_helper_accountwarehouse_btn_pos()
+    local awh_on = g.settings.another_warehouse and g.settings.another_warehouse.use == 1 and
+                       type(_G["Another_warehouse_ACCOUNTWAREHOUSE_CLOSE"]) == "function"
+    if awh_on then
+        return 540, 168, "AWH の段"
+    end
+    return 300, 102, "素の段"
+end
+
 function Cc_helper_accountwarehouse_btn_init()
     local accountwarehouse = ui.GetFrame("accountwarehouse")
-    local in_btn = accountwarehouse:CreateOrGetControl("button", "cch_in_btn", 565, 120, 30, 30)
+    local base_x, base_y, where = Cc_helper_accountwarehouse_btn_pos()
+    g.vlog("[CCH] 倉庫のボタンの位置 %s x=%d y=%d", where, base_x, base_y)
+    local in_btn = accountwarehouse:CreateOrGetControl("button", "cch_in_btn", base_x + 25, base_y, 30, 30)
     AUTO_CAST(in_btn)
+    in_btn:SetPos(base_x + 25, base_y) -- 残っていた古いボタンも動かす
     in_btn:SetText("{img in_arrow 20 20}")
     in_btn:SetEventScript(ui.LBUTTONUP, "Cc_helper_putitem")
     in_btn:SetSkinName("test_pvp_btn")
@@ -649,8 +669,9 @@ function Cc_helper_accountwarehouse_btn_init()
                               "{ol}[CCH]{nl}装備を外して倉庫へ搬入します{nl}左クリック: 搬入 / 右クリック: 搬入してキャラチェンジ" or
                               "{ol}[CCH]{nl}The equipment is removed{nl}and brought into the warehouse{nl}Left: store / Right: store, then change character")
     in_btn:ShowWindow(1)
-    local out_btn = accountwarehouse:CreateOrGetControl("button", "cch_out_btn", 595, 120, 30, 30)
+    local out_btn = accountwarehouse:CreateOrGetControl("button", "cch_out_btn", base_x + 55, base_y, 30, 30)
     AUTO_CAST(out_btn)
+    out_btn:SetPos(base_x + 55, base_y) -- 残っていた古いボタンも動かす
     out_btn:SetText("{@st66b}{img chul_arrow 20 20}")
     out_btn:SetEventScript(ui.LBUTTONUP, "Cc_helper_take_item")
     out_btn:SetEventScript(ui.RBUTTONUP, "Cc_helper_take_item_context")
@@ -659,8 +680,9 @@ function Cc_helper_accountwarehouse_btn_init()
                                "{ol}[CCH]{nl}倉庫から搬出して装備します{nl}左クリック: 現在のセット / 右クリック: セット選択" or
                                "{ol}[CCH]{nl}It is carried out from the warehouse and equipped{nl}Left: current set / Right: choose set")
     out_btn:ShowWindow(1)
-    local auto_close = accountwarehouse:CreateOrGetControl("checkbox", "cch_auto_close", 540, 120, 30, 30)
+    local auto_close = accountwarehouse:CreateOrGetControl("checkbox", "cch_auto_close", base_x, base_y, 30, 30)
     AUTO_CAST(auto_close)
+    auto_close:SetPos(base_x + 0, base_y) -- 残っていた古いボタンも動かす
     auto_close:ShowWindow(1)
     auto_close:SetTextTooltip(g.lang == "Japanese" and
                                   "{ol}[CCH]{nl}動作終了後倉庫とインベントリーを閉じます" or
@@ -668,6 +690,8 @@ function Cc_helper_accountwarehouse_btn_init()
     auto_close:SetEventScript(ui.LBUTTONUP, "Cc_helper_check_settings")
     auto_close:SetCheck(g.cc_helper_settings.etc.wh_close)
     auto_close:ShowWindow(1)
+    -- 倉庫とインベントリの間に、登録した物の状態を出す(cc_helper_status.lua)
+    Cc_helper_status_open()
 end
 
 function Cc_helper_inventory_btn_init()
@@ -681,7 +705,8 @@ function Cc_helper_inventory_btn_init()
             end
         end
     end
-    local setting = inventory:CreateOrGetControl("button", "cch_setting", 205, 345, 30, 30)
+    -- 置き場所はタイトル帯(g.inventory_toolbar_layout が並べる。2026-12-25 の作り直しで旧来の y=345 はスロットの上になった)
+    local setting = inventory:CreateOrGetControl("button", "cch_setting", 0, 0, 30, 30)
     AUTO_CAST(setting)
     setting:SetSkinName("None")
     setting:SetText("{img config_button_normal 30 30}")
@@ -702,7 +727,7 @@ function Cc_helper_inventory_btn_init()
     eco:ShowWindow(1)
     local accountwarehouse = ui.GetFrame("accountwarehouse")
     if accountwarehouse:IsVisible() == 1 then
-        local in_btn = inventory:CreateOrGetControl("button", "cch_in_btn", 235, 345, 30, 30)
+        local in_btn = inventory:CreateOrGetControl("button", "cch_in_btn", 0, 0, 30, 30)
         AUTO_CAST(in_btn)
         in_btn:SetText("{img in_arrow 20 20}")
         in_btn:SetEventScript(ui.LBUTTONUP, "Cc_helper_putitem")
@@ -712,7 +737,7 @@ function Cc_helper_inventory_btn_init()
                                   "{ol}[CCH]{nl}装備を外して倉庫へ搬入します{nl}左クリック: 搬入 / 右クリック: 搬入してキャラチェンジ" or
                                   "{ol}[CCH]{nl}The equipment is removed{nl}and brought into the warehouse{nl}Left: store / Right: store, then change character")
         in_btn:ShowWindow(1)
-        local out_btn = inventory:CreateOrGetControl("button", "cch_out_btn", 265, 345, 30, 30)
+        local out_btn = inventory:CreateOrGetControl("button", "cch_out_btn", 0, 0, 30, 30)
         AUTO_CAST(out_btn)
         out_btn:SetText("{@st66b}{img chul_arrow 20 20}")
         out_btn:SetEventScript(ui.LBUTTONUP, "Cc_helper_take_item")
@@ -723,6 +748,7 @@ function Cc_helper_inventory_btn_init()
                                    "{ol}[CCH]{nl}It is carried out from the warehouse and equipped{nl}Left: current set / Right: choose set")
         out_btn:ShowWindow(1)
     end
+    g.inventory_toolbar_layout()
 end
 
 function Cc_helper_setting_tab_create(cch_setting)
@@ -752,9 +778,13 @@ function Cc_helper_setting_frame_init(frame)
     cch_setting:SetSkinName("test_frame_low")
     cch_setting:SetLayerLevel(93)
     cch_setting:SetGravity(ui.RIGHT, ui.TOP)
+    -- インベントリ(画面の右端に付く)の左隣に置く。以前は右から 510 の決め打ちで、
+    -- 2026-12-25 の新しいインベントリ(幅 690)ではインベントリに被った
+    local inventory = ui.GetFrame("inventory")
+    local inv_w = (inventory and inventory:GetWidth() > 0) and inventory:GetWidth() or 500
     local rect = cch_setting:GetMargin()
-    cch_setting:SetMargin(rect.left - rect.left, rect.top - rect.top + 370,
-        rect.right == 0 and rect.right + 510 or rect.right, rect.bottom)
+    cch_setting:SetMargin(0, 370, inv_w + 10, rect.bottom)
+    g.vlog("[CCH] 設定窓の位置: 右から %d (インベントリの幅 %d)", inv_w + 10, inv_w)
     cch_setting:Resize(310, 520)
     cch_setting:SetTitleBarSkin("None")
     cch_setting:EnableHittestFrame(1)
@@ -1376,6 +1406,13 @@ function Cc_helper_inv_rbtn(item_obj, slot, iesid, awh_item)
     local type = item_obj.ClassType
     local gem_type = GET_EQUIP_GEM_TYPE(item_obj)
     local parent_name = slot:GetParent():GetName()
+    -- ヘアアクセの 1〜3 は旧来のインベントリの束(sset_HairAcc_Acc1 など)で見分けていた。
+    -- 2026-12-25 の新しいインベントリには束が無いので、束の名前の元になっていた分類
+    -- (inven_baseid の ClassName = 品物の MarketCategory。HairAcc_Acc1〜3)から同じ名前を作る
+    if not string.find(parent_name, "^sset_") then
+        parent_name = "sset_" .. TryGetProp(item_obj, "MarketCategory", "None")
+        g.vlog("[CCH] 登録: 束が無いので分類から見分ける %s", parent_name)
+    end
     local char_belonging = TryGetProp(item_obj, "CharacterBelonging", 0)
     local temp_tbl = {
         ["Seal"] = "seal",
@@ -1482,6 +1519,7 @@ function Cc_helper_inv_rbtn(item_obj, slot, iesid, awh_item)
 end
 -- putitem
 function Cc_helper_putitem(frame, in_btn, str, step)
+    g.vlog("[CCH] 搬入 step %s", tostring(step))
     if g.another_warehouse_func == true then
         -- 途中の段で弾かれると搬入はここで止まり、step 7 へ来ない
         if step ~= 0 then
@@ -1502,10 +1540,8 @@ function Cc_helper_putitem(frame, in_btn, str, step)
         -- カード窓がもう開いていても搬入を始める(以前は何もせずに抜けていた)
         local monstercardslot = ui.GetFrame("monstercardslot")
         local card_open = monstercardslot:IsVisible() == 1
-        if not card_open then
-            MONSTERCARDSLOT_FRAME_OPEN()
-        end
-        g.vlog("[CCH] 搬入を始める カード窓が開いていた=%s", tostring(card_open))
+        local opened = card_open or Cc_helper_card_window_open("搬入")
+        g.vlog("[CCH] 搬入を始める カード窓が開いていた=%s 開いた=%s", tostring(card_open), tostring(opened))
         in_btn:RunUpdateScript("Cc_helper_unequip_card_god", 0.1)
         return
     elseif step == 1 then
@@ -1542,7 +1578,8 @@ function Cc_helper_putitem(frame, in_btn, str, step)
         -- アドオンが有効かどうかもここで見る（切ってあるなら素通りする）
         if g.cc_helper_settings[g.cid].mcc == 1 and g.settings.monster_card_changer.use == 1 then
             g.monster_card_changer_ready = nil
-            Monster_card_changer_monstercardpreset_open(1)
+            -- 自動で REMOVE するだけなので、窓は画面の外で開いて終わったら閉じる
+            Monster_card_changer_monstercardpreset_open(1, 1)
             Cc_helper_mcc_wait_start()
             in_btn:RunUpdateScript("Cc_helper_mcc_operation", 0.1)
         else
@@ -1556,6 +1593,26 @@ function Cc_helper_putitem(frame, in_btn, str, step)
     end
 end
 
+-- カード窓を開く(開いたら true)。
+-- 2026-12-25 のパッチでカード窓はキャラクター情報(status。左側の PIP 窓)の中に入り、
+-- 素の MONSTERCARDSLOT_FRAME_OPEN は status を開くようになった。status とチーム倉庫は
+-- どちらも左側の PIP 窓で、同時には開けない(status を開くと倉庫が閉じる。素の xml の open="pip")。
+-- 倉庫を開いたまま進める搬入・搬出の途中で開くと倉庫が閉じて止まるので、倉庫が開いている間は開かない。
+-- カードの着脱そのものは SCR_TX_EQUIP_CARD_SLOT / SCR_TX_UNEQUIP_CARD_SLOT を直接送っており、窓は見た目だけ。
+function Cc_helper_card_window_open(why)
+    local accountwarehouse = ui.GetFrame("accountwarehouse")
+    local status_hosted = type(_G["MONSTERCARDSLOT_F1_EQUIPPED"]) == "function"
+    if status_hosted and accountwarehouse and accountwarehouse:IsVisible() == 1 then
+        if not g.cc_helper_card_window_skip_logged then
+            g.cc_helper_card_window_skip_logged = true
+            g.vlog("[CCH] %s: 倉庫が開いているのでカード窓を開かない(開くと status と入れ替わりに倉庫が閉じる)", why)
+        end
+        return false
+    end
+    MONSTERCARDSLOT_FRAME_OPEN()
+    return true
+end
+
 function Cc_helper_unequip_card_god(in_btn)
     local try = in_btn:GetUserIValue("TRY")
     local target_key = "god"
@@ -1567,9 +1624,21 @@ function Cc_helper_unequip_card_god(in_btn)
         local card_info = equipcard.GetCardInfo(slot_index)
         local is_equipped = (card_info and card_info:GetCardID() == save_clsid)
         if is_equipped then
-            local arg_str = string.format("%d 1", slot_index - 1)
-            pc.ReqExecuteTx_NumArgs("SCR_TX_UNEQUIP_CARD_SLOT", arg_str)
-            return 1
+            -- 外れるまで送り直す。2026-12-25 以降は倉庫を開いたままだとカード窓を開かない
+            -- (Cc_helper_card_window_open)ので、窓無しで受け付けられないと外れないまま回り続ける。
+            -- 30 回(約 3 秒)で諦めて次へ進む
+            local sent = in_btn:GetUserIValue("CARD_SENT") + 1
+            in_btn:SetUserValue("CARD_SENT", sent)
+            if sent == 1 or sent % 10 == 0 then
+                g.vlog("[CCH] god カードを外す要求 %d 回目 slot=%d clsid=%d カード窓=%d", sent, slot_index, save_clsid,
+                    ui.GetFrame("monstercardslot"):IsVisible())
+            end
+            if sent < 30 then
+                local arg_str = string.format("%d 1", slot_index - 1)
+                pc.ReqExecuteTx_NumArgs("SCR_TX_UNEQUIP_CARD_SLOT", arg_str)
+                return 1
+            end
+            g.vlog("{#FF6347}[CCH] god カードが外れないので諦めて次へ進む(要求 %d 回){/}", sent)
         end
         if try < 2 then
             local inv_item = session.GetInvItemByGuid(save_iesid)
@@ -1580,6 +1649,7 @@ function Cc_helper_unequip_card_god(in_btn)
         end
     end
     in_btn:SetUserValue("TRY", 0)
+    in_btn:SetUserValue("CARD_SENT", 0)
     in_btn:StopUpdateScript("Cc_helper_unequip_card_god")
     Cc_helper_putitem(nil, in_btn, nil, 1)
 end
@@ -1590,10 +1660,16 @@ function Cc_helper_in_btn_start(in_btn)
         Cc_helper_in_run_discard("取引中")
         return 0
     end
-    local is_empty_slot = false
-    if session.GetInvItemList():Count() < MAX_INV_COUNT then
-        is_empty_slot = true
+    -- 2026-12-25 のパッチで素の MAX_INV_COUNT(4999)が消え、上限は INV_USER_SLOT_LIMIT(2000)になった。
+    -- 素の _INV_UPDATE_SLOT_USAGE と同じく、シルバーの 1 枠は数えない。
+    -- (以前は MAX_INV_COUNT が nil のまま比べて更新スクリプトの中で落ち、搬入が step 1 で止まっていた)
+    local limit = INV_USER_SLOT_LIMIT or MAX_INV_COUNT or 2000
+    local used = session.GetInvItemList():Count()
+    if tonumber(GET_TOTAL_MONEY_STR()) > 0 then
+        used = used - 1
     end
+    local is_empty_slot = used < limit
+    g.vlog("[CCH] インベントリの空き 使用 %d / 上限 %d", used, limit)
     if is_empty_slot == true then
         in_btn:StopUpdateScript("Cc_helper_in_btn_start")
         in_btn:RunUpdateScript("Cc_helper_unequip", 0.1)
@@ -1608,7 +1684,7 @@ end
 function Cc_helper_unequip(in_btn)
     local inventory = ui.GetFrame("inventory")
     local eqp_tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-    eqp_tab:SelectTab(1)
+    g.inv_select_category_tab(eqp_tab, 1)
     if not g.cc_helper_unequip_queue then
         g.cc_helper_unequip_queue = {}
         local equip_tbl = {0, 20, 1, 25, 27, 29, 35}
@@ -1629,6 +1705,7 @@ function Cc_helper_unequip(in_btn)
                 end
             end
         end
+        g.vlog("[CCH] 外す装備 %d 件", #g.cc_helper_unequip_queue)
         if #g.cc_helper_unequip_queue == 0 then
             g.cc_helper_unequip_queue = nil
             in_btn:StopUpdateScript("Cc_helper_unequip")
@@ -1653,6 +1730,7 @@ function Cc_helper_unequip(in_btn)
     if equip_item then
         local now = imcTime.GetAppTime()
         if target.req_time == 0 or (now - target.req_time > 3.0) then
+            g.vlog("[CCH] 装備を外す slot=%d", target.slot_index)
             item.UnEquip(target.slot_index)
             target.req_time = now
         end
@@ -1677,9 +1755,21 @@ function Cc_helper_unequip_card_leg(in_btn)
         local card_info = equipcard.GetCardInfo(slot_index)
         local is_equipped = (card_info and card_info:GetCardID() == save_clsid)
         if is_equipped then
-            local arg_str = string.format("%d 1", slot_index - 1)
-            pc.ReqExecuteTx_NumArgs("SCR_TX_UNEQUIP_CARD_SLOT", arg_str)
-            return 1
+            -- 外れるまで送り直す。2026-12-25 以降は倉庫を開いたままだとカード窓を開かない
+            -- (Cc_helper_card_window_open)ので、窓無しで受け付けられないと外れないまま回り続ける。
+            -- 30 回(約 3 秒)で諦めて次へ進む
+            local sent = in_btn:GetUserIValue("CARD_SENT") + 1
+            in_btn:SetUserValue("CARD_SENT", sent)
+            if sent == 1 or sent % 10 == 0 then
+                g.vlog("[CCH] leg カードを外す要求 %d 回目 slot=%d clsid=%d カード窓=%d", sent, slot_index, save_clsid,
+                    ui.GetFrame("monstercardslot"):IsVisible())
+            end
+            if sent < 30 then
+                local arg_str = string.format("%d 1", slot_index - 1)
+                pc.ReqExecuteTx_NumArgs("SCR_TX_UNEQUIP_CARD_SLOT", arg_str)
+                return 1
+            end
+            g.vlog("{#FF6347}[CCH] leg カードが外れないので諦めて次へ進む(要求 %d 回){/}", sent)
         end
         if try < 2 then
             local inv_item = session.GetInvItemByGuid(save_iesid)
@@ -1691,8 +1781,26 @@ function Cc_helper_unequip_card_leg(in_btn)
     end
     in_btn:StopUpdateScript("Cc_helper_unequip_card_leg")
     in_btn:SetUserValue("TRY", 0)
+    in_btn:SetUserValue("CARD_SENT", 0)
     Cc_helper_putitem(nil, in_btn, nil, 3)
     return 0
+end
+
+-- 旧来のインベントリ(分類ごとのツリー)だけ、その分類のタブを選んで該当の束までスクロールする。
+function Cc_helper_scroll_old_inv_tree(inventory, inventype_Tab, tree_key, slotset_name)
+    local tree = GET_CHILD_RECURSIVELY(inventory, "inventree_" .. tree_key)
+    local tree_gbox = GET_CHILD_RECURSIVELY(inventory, "treeGbox_" .. tree_key)
+    if not tree or not tree_gbox or not inventype_Tab then
+        return
+    end
+    inventype_Tab:SelectTab(tree_key == "Equip" and 1 or 4)
+    for j = 0, tree:GetChildCount() - 1 do
+        local child = tree:GetChildByIndex(j)
+        if child:GetName() == slotset_name then
+            tree_gbox:SetScrollPos(tonumber(child:GetY()))
+            break
+        end
+    end
 end
 
 function Cc_helper_inv_to_warehouse(in_btn)
@@ -1736,35 +1844,10 @@ function Cc_helper_inv_to_warehouse(in_btn)
             local iesid = g.cc_helper_settings[g.cid].items[key].iesid
             local inv_item = session.GetInvItemByGuid(iesid)
             if inv_item and not g.warehouse_put_given_up(g.cc_helper_put_tries, iesid) then
-                if i <= 5 then
-                    inventype_Tab:SelectTab(1)
-                    local inventree_Equip = GET_CHILD_RECURSIVELY(inventory, "inventree_Equip")
-                    local child_count = inventree_Equip:GetChildCount()
-                    for j = 0, child_count - 1 do
-                        local child = inventree_Equip:GetChildByIndex(j)
-                        local child_name = child:GetName()
-                        if child_name == value then
-                            local child_y = child:GetY()
-                            local treeGbox_Equip = GET_CHILD_RECURSIVELY(inventory, "treeGbox_Equip")
-                            treeGbox_Equip:SetScrollPos(tonumber(child_y))
-                            break
-                        end
-                    end
-                else
-                    inventype_Tab:SelectTab(4)
-                    local inventree_Card = GET_CHILD_RECURSIVELY(inventory, "inventree_Card")
-                    local child_count = inventree_Card:GetChildCount()
-                    for j = 0, child_count - 1 do
-                        local child = inventree_Card:GetChildByIndex(j)
-                        local child_name = child:GetName()
-                        if child_name == value then
-                            local child_y = child:GetY()
-                            local treeGbox_Card = GET_CHILD_RECURSIVELY(inventory, "treeGbox_Card")
-                            treeGbox_Card:SetScrollPos(tonumber(child_y))
-                            break
-                        end
-                    end
-                end
+                -- 格納する品物が見えるよう、インベントリのツリーをその分類までスクロールする(見た目だけ)。
+                -- 2026-12-25 の新しいインベントリにはツリー(inventree_* / treeGbox_*)が無い。
+                -- 以前は無いまま呼んで更新スクリプトの中で落ち、搬入が step 3 で止まっていた
+                Cc_helper_scroll_old_inv_tree(inventory, inventype_Tab, i <= 5 and "Equip" or "Card", value)
                 if Cc_helper_checkvalid(inv_item) then
                     local item_cls = GetClassByType("Item", g.cc_helper_settings[g.cid].items[key].clsid)
                     local item_name = item_cls.Name
@@ -1962,7 +2045,7 @@ function Cc_helper_gem_inv_to_warehouse(in_btn)
     end
     if not g.cc_helper_gem_queue then
         local gem_tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-        gem_tab:SelectTab(6)
+        g.inv_select_category_tab(gem_tab, 6)
         local required_counts = {}
         for i = 1, 4 do
             local item_data = g.cc_helper_settings[g.cid].items["gem" .. i]
@@ -2095,6 +2178,7 @@ function Cc_helper_mcc_operation(in_btn)
             tostring(g.monster_card_changer_ready))
         Cc_helper_in_run_abort("MCC が無反応")
         g.monster_card_changer_ready = nil
+        Monster_card_changer_close_preset()
         in_btn:StopUpdateScript("Cc_helper_mcc_operation")
         Cc_helper_putitem(nil, in_btn, nil, 7)
         return 0
@@ -2108,6 +2192,7 @@ function Cc_helper_mcc_operation(in_btn)
         return 1
     elseif g.monster_card_changer_ready == 3 then
         g.monster_card_changer_ready = nil
+        Monster_card_changer_close_preset()
         in_btn:StopUpdateScript("Cc_helper_mcc_operation")
         Cc_helper_putitem(nil, in_btn, nil, 7)
         return 0
@@ -2121,7 +2206,8 @@ end
 -- 予約し、その中で ready を 1 に戻すので、こちらの待ち合わせが二重に走る。
 function Cc_helper_mcc_equip_start(out_btn, preset_no)
     g.monster_card_changer_ready = nil
-    Monster_card_changer_monstercardpreset_open(1)
+    -- 自動で EQUIP するだけなので、窓は画面の外で開いて終わったら閉じる
+    Monster_card_changer_monstercardpreset_open(1, 1)
     local mcc_frame = ui.GetFrame(addon_name_lower .. "monster_card_changer")
     if not mcc_frame then
         g.vlog("[CCH] MCC のフレームが無いのでカード入れ替えを飛ばす")
@@ -2148,6 +2234,7 @@ function Cc_helper_mcc_equip_operation(out_btn)
         g.vlog("[CCH] MCC が無反応なので待つのをやめる(搬出) ready=%s",
             tostring(g.monster_card_changer_ready))
         g.monster_card_changer_ready = nil
+        Monster_card_changer_close_preset()
         out_btn:StopUpdateScript("Cc_helper_mcc_equip_operation")
         Cc_helper_take_item(nil, out_btn, nil, 7)
         return 0
@@ -2162,6 +2249,7 @@ function Cc_helper_mcc_equip_operation(out_btn)
         return 1
     elseif g.monster_card_changer_ready == 3 then
         g.monster_card_changer_ready = nil
+        Monster_card_changer_close_preset()
         out_btn:StopUpdateScript("Cc_helper_mcc_equip_operation")
         Cc_helper_take_item(nil, out_btn, nil, 7)
         return 0
@@ -2171,6 +2259,7 @@ end
 
 -- takeitem
 function Cc_helper_take_item(frame, out_btn, str, step)
+    g.vlog("[CCH] 搬出 step %s", tostring(step))
     if g.another_warehouse_func == true then
         ui.SysMsg(g.lang == "Japanese" and "[AWH]が作動中です" or "[AWH] is currently operating")
         return
@@ -2302,8 +2391,8 @@ function Cc_helper_equip_card(out_btn)
             local inv_item = session.GetInvItemByGuid(iesid)
             if inv_item then
                 local inv_tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-                inv_tab:SelectTab(4)
-                MONSTERCARDSLOT_FRAME_OPEN()
+                g.inv_select_category_tab(inv_tab, 4)
+                Cc_helper_card_window_open("搬出")
                 local arg_str = string.format("%d#%s", card_index, tostring(iesid))
                 pc.ReqExecuteTx("SCR_TX_EQUIP_CARD_SLOT", arg_str)
                 return 1
@@ -2340,7 +2429,7 @@ end
 function Cc_helper_equips(out_btn)
     local inventory = ui.GetFrame("inventory")
     local inventype_Tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-    inventype_Tab:SelectTab(1)
+    g.inv_select_category_tab(inventype_Tab, 1)
     local function IsEquipable(cls_id)
         local lv = GETMYPCLEVEL()
         local job = GETMYPCJOB()
@@ -2449,7 +2538,7 @@ end
 function Cc_helper_take_agm(out_btn)
     local inventory = ui.GetFrame("inventory")
     local inv_tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-    inv_tab:SelectTab(6)
+    g.inv_select_category_tab(inv_tab, 6)
     local gems = {}
     for i = 1, 4 do
         local clsid = g.cc_helper_settings[g.cid].items["gem" .. i].clsid
@@ -2671,9 +2760,11 @@ function Cc_helper_end_of_operation(btn, is_mcc)
     local inventory = ui.GetFrame("inventory")
     local inventype_Tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
     if inventype_Tab then
-        inventype_Tab:SelectTab(0)
+        g.inv_select_category_tab(inventype_Tab, 0)
     end
     ui.SysMsg("{ol}[CCH]End of Operation")
+    -- 終わった時点の状態をすぐ描き直す(1 秒ごとの更新を待たない)
+    Cc_helper_status_update()
     local goddess_equip_manager = ui.GetFrame("goddess_equip_manager")
     goddess_equip_manager:ShowWindow(0)
     local monstercardslot = ui.GetFrame("monstercardslot")
@@ -2682,7 +2773,20 @@ function Cc_helper_end_of_operation(btn, is_mcc)
     end
     local accountwarehouse = ui.GetFrame("accountwarehouse")
     if g.cc_helper_settings.etc.wh_close == 1 and not is_mcc then
-        ACCOUNTWAREHOUSE_CLOSE()
+        -- **素の ACCOUNTWAREHOUSE_CLOSE を直接呼ばないこと。** あれは accountwarehouse.xml の
+        -- CloseScp(窓が閉じるときの後始末。インベントリを閉じるなど)で、窓そのものは閉じない。
+        -- 2026-12-25 のパッチの後、呼んでも倉庫が開いたまま残っていた(実機で確認)。
+        -- 窓を閉じれば CloseScp として素の後始末も走る。
+        if accountwarehouse and accountwarehouse:IsVisible() == 1 then
+            ui.CloseFrame("accountwarehouse")
+        end
+        -- 搬入の途中で MCC の窓(REMOVE)を開いているので、倉庫と一緒に閉じる。
+        -- MCC 側の「終了後に閉じる」が OFF だと開いたまま残っていた
+        if type(_G["Monster_card_changer_close_preset"]) == "function" then
+            Monster_card_changer_close_preset()
+        end
+        g.vlog("[CCH] 終了後に倉庫を閉じる 閉じた後の表示=%s",
+            accountwarehouse and tostring(accountwarehouse:IsVisible()) or "窓無し")
     elseif is_mcc == 1 then
         Monster_card_changer_monstercardpreset_open(1)
     end

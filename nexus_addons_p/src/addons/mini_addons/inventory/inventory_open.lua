@@ -15,6 +15,16 @@ function Mini_addons_inventory_open_func(frame, msg)
     if not group then
         return 1
     end
+    -- 2026-12-25 のパッチでインベントリがツリー型からバッグ型に作り直され、素のグローバル
+    -- g_invenTypeStrList(分類タブ名の一覧)と inventree_* が無くなった。無いまま # を取ると
+    -- INV_ITEM_ADD / REMOVE のたびに落ちるので、ここで止める(新しいインベントリでは効かない)。
+    if type(g_invenTypeStrList) ~= "table" then
+        if not g.inventory_open_no_tree_logged then
+            g.inventory_open_no_tree_logged = true
+            core_g.vlog("{#FF6347}mini_addons: inventory_open は素の g_invenTypeStrList が無い(新しいインベントリ)ので何もしない{/}")
+        end
+        return 1
+    end
     local trees_to_process = {}
     if tab_index == 0 then
         for i = 1, #g_invenTypeStrList do

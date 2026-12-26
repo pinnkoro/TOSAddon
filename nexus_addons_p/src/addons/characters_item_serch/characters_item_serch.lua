@@ -19,19 +19,47 @@ end
 -- 「(F2)」はクライアント既定の文字列をこちらで組み直したもの。ゲーム側の値を
 -- 読み出す手段が無いため復元は近似で、キー割り当てを変えている人には合わない。
 -- **だからこそ、自分が書き換えたときにしか書き戻さないこと**(下の button_hooked)。
-local function characters_item_serch_inven_tooltip(lang, enabled)
+-- kind = "hud" は新しい HUD のアイテムのグループボタン(hudGroup_items)。素の tooltip は「아이템」。
+local function characters_item_serch_inven_tooltip(lang, enabled, kind)
     local base = "{@st59}Inventory (F2)"
     if lang == "Japanese" then
         base = "{@st59}インベントリ (F2)"
     elseif lang == "kr" then
         base = "{@st59}인벤토리 (F2)"
     end
+    if kind == "hud" then
+        base = lang == "Japanese" and "{@st59}アイテム" or lang == "kr" and "{@st59}아이템" or "{@st59}Items"
+    end
     if not enabled then
         return base
     end
+    -- 1 行にする。新しい HUD の一覧はボタンのすぐ上に出るので、2 行だと一番下の行が隠れる
     return base ..
-               (lang == "Japanese" and "{nl}右クリック: Characters Item Serch" or
-                   "{nl}Right click: Characters Item Serch")
+               (lang == "Japanese" and " / 右クリック: Characters Item Search" or
+                   " / Right click: Characters Item Search")
+end
+
+-- 右クリックを付けるボタン。2026-12-25 のパッチで右下のアイコン列が作り直され、
+-- 旧来の sysmenu/inven は素の SYSMENU_HUD_SYNC が透明にしてクリックも受けないようにしている
+-- (hudMenuLegacy)。インベントリは新しい「アイテム」のグループボタン(hudMenuDock/hudGroup_items)の
+-- 一覧の中へ移ったので、右クリックはそちらへ付ける。dock が無い旧来のクライアントでは inven のまま。
+function Characters_item_serch_inven_button()
+    local sysmenu = ui.GetFrame("sysmenu")
+    if not sysmenu then
+        return nil, nil
+    end
+    local dock = GET_CHILD(sysmenu, "hudMenuDock")
+    local hud_btn = dock and GET_CHILD(dock, "hudGroup_items")
+    if hud_btn then
+        AUTO_CAST(hud_btn)
+        return hud_btn, "hud"
+    end
+    local inven = GET_CHILD(sysmenu, "inven")
+    if inven then
+        AUTO_CAST(inven)
+        return inven, "legacy"
+    end
+    return nil, nil
 end
 
 -- 実体(IES)を引けなかったアイテムを、クラス定義の名前だけで記録するための代替。
@@ -130,11 +158,18 @@ function characters_item_serch_on_init()
     -- インベントリボタンの右クリックを取る。以前は OFF でも取り上げたうえ
     -- 「右クリック: Characters Item Serch」と案内していたが、toggle_frame が use==0 で
     -- 即 return するので押しても無反応だった。
-    local sysmenu = ui.GetFrame("sysmenu")
-    local inven = GET_CHILD(sysmenu, "inven")
-    AUTO_CAST(inven)
+    local inven, kind = Characters_item_serch_inven_button()
+    if not inven then
+        g.vlog("{#FF6347}characters_item_serch: 右クリックを付けるボタンが無い{/}")
+        Characters_item_serch_char_data()
+        return
+    end
     inven:SetEventScript(ui.RBUTTONUP, "Characters_item_serch_toggle_frame")
-    inven:SetTextTooltip(characters_item_serch_inven_tooltip(g.lang, true))
+    inven:SetTextTooltip(characters_item_serch_inven_tooltip(g.lang, true, kind))
+    if g.characters_item_serch.button_kind ~= kind then
+        g.vlog("characters_item_serch: %s に右クリックを付けた", inven:GetName())
+    end
+    g.characters_item_serch.button_kind = kind
     -- 自分が書き換えた印。戻すのはこれが立っているときだけ(下記 on_teardown)。
     g.characters_item_serch.button_hooked = true
     Characters_item_serch_char_data()
@@ -154,12 +189,10 @@ function characters_item_serch_on_teardown()
         Characters_item_serch_load_settings()
     end
     if g.characters_item_serch.button_hooked then
-        local sysmenu = ui.GetFrame("sysmenu")
-        local inven = sysmenu and GET_CHILD(sysmenu, "inven")
+        local inven, kind = Characters_item_serch_inven_button()
         if inven then
-            AUTO_CAST(inven)
             inven:SetEventScript(ui.RBUTTONUP, "None")
-            inven:SetTextTooltip(characters_item_serch_inven_tooltip(g.lang, false))
+            inven:SetTextTooltip(characters_item_serch_inven_tooltip(g.lang, false, kind))
         end
         g.characters_item_serch.button_hooked = nil
     end
@@ -694,7 +727,7 @@ function Characters_item_serch_frame_init(frame, ctrl, select_name, num)
     AUTO_CAST(title_gb)
     local title_text = title_gb:CreateOrGetControl("richtext", "title_text", 0, 0, ui.CENTER_HORZ, ui.TOP, 0, 15, 0, 0)
     AUTO_CAST(title_text)
-    title_text:SetText('{ol}{s26}Characters Item Serch')
+    title_text:SetText('{ol}{s26}Characters Item Search')
     local close = characters_item_serch:CreateOrGetControl("button", "close", 0, 0, 25, 25)
     AUTO_CAST(close)
     close:SetImage("testclose_button")

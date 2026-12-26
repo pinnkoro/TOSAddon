@@ -12,17 +12,25 @@ hair_enchant_open_advanced = function()
         return
     end
     core_g.vlog("mini_addons: ヘアエンチャント 高度な設定を開く")
-    -- 素のオプション設定とは**どちらか一方だけ**。ほぼ同じ位置に重なるので、
-    -- 両方出ていると手前がどちらか分からなくなる。開くときに相手を閉じる
+    -- 素の設定窓(hairenchant_option)とは**どちらか一方だけ**。停止条件を決める窓が
+    -- 2 つ並ぶと、どちらの条件で回るのか分からなくなる。開くときに相手を閉じる
     -- (逆向きは Mini_addons_HIGH_ENCHANT_OPTION_OPEN_BTN でやっている)
     ui.CloseFrame("hairenchant_option")
     local reroll_option = ui.CreateNewFrame("notice_on_pc", addon_name_lower .. "reroll_option", 0, 0, 0, 0)
     AUTO_CAST(reroll_option)
     reroll_option:SetSkinName("test_Item_tooltip_equip")
     reroll_option:SetGravity(ui.RIGHT, ui.TOP) -- ui.GetClientInitialWidth() 1920が取れるui.GetSceneWidt()今の横幅 結構nilになったりする。信頼性低いui.GetRatioWidth()=ui.GetSceneWidth()/ui.GetClientInitialWidth()
+    -- 素の付与ウィンドウの左隣へ付ける。新しい素(enchantchip.lua の CLIENT_ENCHANTCHIP)は
+    -- 付与ウィンドウを SetMargin(0, 65, inventory:GetWidth(), 0) でインベントリの左に置くので、
+    -- その右マージン + 付与ウィンドウの幅(素の layout が 514 に揃える)を右マージンにする。
+    -- 以前は固定の 905 だったが、窓の幅が変わったので素の値から決める
     local margin = reroll_option:GetMargin()
-    reroll_option:SetMargin(margin.left, margin.top, margin.right + 905, margin.bottom)
+    local base_margin = high_hairenchant:GetMargin()
+    local right = base_margin.right + high_hairenchant:GetWidth() + 5
+    reroll_option:SetMargin(margin.left, margin.top, right, margin.bottom)
     reroll_option:SetPos(reroll_option:GetX(), high_hairenchant:GetY())
+    core_g.vlog("mini_addons: ヘアエンチャント 高度な設定の位置(右マージン %d = 素の右マージン %d + 幅 %d + 5 / y=%d)",
+        right, base_margin.right, high_hairenchant:GetWidth(), high_hairenchant:GetY())
     reroll_option:SetLayerLevel(100)
     -- **窓の余白(タイトル部分)でクリックが素通りしないようにする。**
     -- これが無いと、コントロールの載っていない所を押したときにクリックが後ろへ抜けて、
@@ -362,11 +370,15 @@ function Mini_addons_hair_enchant_preset_delete(parent, ctrl)
         string.format("%s_hair_enchant_preset_delete_do()", addon_name_lower), "None")
 end
 
--- 素の「設定」が押された。**素の動きには手を出さない**(このフックは元の関数を
--- 先に呼ぶ設定で、標準のオプション窓は既に開いている)。こちらは自前の窓を畳むだけ。
--- ほぼ同じ位置に重なるので、両方出ていると手前がどちらか分からなくなる。
+-- 素の「반복 부여 설정」(新しい素の HIGH_ENCHANT_OPTION_OPEN_BTN(frame, ctrl)。
+-- 引数の並びはパッチで (ctrl, frame) から入れ替わったが、ここでは使わない)が押された。
+-- **素の動きには手を出さない**(このフックは元の関数を先に呼ぶ設定で、
+-- 標準の設定窓は既に開いている)。こちらは自前の窓を畳むだけ。
+-- 停止条件を決める窓が 2 つ並ぶと、どちらの条件で回るのか分からなくなるため
+-- (素の設定窓の「시작」で始めた回は素の条件で、こちらの付与ボタンで始めた回は
+--  こちらの条件で回る)。
 --
--- 素が途中で return したとき(アイテム未設定・等級が None など)は標準の窓が開かない。
+-- 素が途中で return したとき(連続付与中・アイテム未設定・スクロール切れ)は標準の窓が開かない。
 -- そのときに畳むと「設定を押したら高度な設定だけ消えた」になるので、
 -- **本当に開いたかを確かめてから**畳むこと
 function Mini_addons_HIGH_ENCHANT_OPTION_OPEN_BTN(my_frame, my_msg)
@@ -379,8 +391,8 @@ function Mini_addons_HIGH_ENCHANT_OPTION_OPEN_BTN(my_frame, my_msg)
     end
 end
 
--- 付与ウィンドウが開かれた。素のフレームへ「高度な設定」ボタンを足す。
--- 素の「設定」(select_before)は bodyGbox1 の右上 90x35 なので、その左隣に並べる。
+-- 付与ウィンドウが開かれた(新しい素では ui.ipf/uiscp/enchantchip.lua の CLIENT_ENCHANTCHIP)。
+-- 素のフレームへ「高度な設定」ボタンを足す。
 -- CreateOrGetControl なので開くたびに呼んでも二重にはならない
 function Mini_addons_CLIENT_ENCHANTCHIP(my_frame, my_msg)
     local high_hairenchant = ui.GetFrame("high_hairenchant")
@@ -394,20 +406,20 @@ function Mini_addons_CLIENT_ENCHANTCHIP(my_frame, my_msg)
         end
         return
     end
-    local bodyGbox1 = GET_CHILD_RECURSIVELY(high_hairenchant, "bodyGbox1")
-    if bodyGbox1 == nil then
-        return
-    end
-    local adv = bodyGbox1:CreateOrGetControl("button", "mini_addons_adv_setting", 0, 0, 100, 35)
+    -- **置き場所はタイトル帯の右(× の左隣)。** 以前の置き場所(bodyGbox1 の右上)は
+    -- 新しい素の窓(high_hairenchant.xml)に無い。下の「반복 부여 설정」/「마법 부여」の行は
+    -- 素の layout(high_hairenchant.lua の local function)が連続付与の表示に合わせて
+    -- 上下させるので、そこに並べると置いていかれる。タイトル帯(高さ 44。titleText は
+    -- 左寄せの短い文字、× は x=470)は素が動かさない
+    local adv = high_hairenchant:CreateOrGetControl("button", "mini_addons_adv_setting", 345, 7, 120, 30)
     AUTO_CAST(adv)
-    adv:SetGravity(ui.RIGHT, ui.TOP)
-    local margin = adv:GetMargin()
-    adv:SetMargin(margin.left, margin.top, 95, margin.bottom) -- 素の「設定」(幅 90)の左隣
+    adv:SetGravity(ui.LEFT, ui.TOP)
+    adv:SetOffset(345, 7)
     adv:SetSkinName("test_pvp_btn")
     adv:SetText("{@st66}{s16}" .. (g.lang == "Japanese" and "高度な設定" or "Advanced"))
     adv:SetTextTooltip(g.lang == "Japanese" and
-                           "{ol}希望オプション・目標ランク・プリセットを設定します{nl}隣の「設定」はゲーム標準のままです" or
-                           "{ol}Set target options, target rank and presets{nl}The button next to it stays vanilla")
+                           "{ol}希望オプション・目標ランク・プリセットを設定します{nl}開いている間は下の付与ボタンで連続付与を始めます{nl}ゲーム標準の「反復付与設定」はそのまま使えます" or
+                           "{ol}Set target options, target rank and presets{nl}While open, the enchant button below starts repeating{nl}The game's own repeat settings still work as before")
     adv:SetEventScript(ui.LBUTTONUP, "Mini_addons_hair_enchant_adv_btn")
     -- 機能 OFF のときはボタンごと隠す(押しても何もしないボタンを見せない)
     adv:ShowWindow(g.settings.hair_enchant == 1 and 1 or 0)
@@ -421,8 +433,8 @@ function Mini_addons_HIGH_HAIRENCHANT_DRAW_HIRE_ITEM(my_frame, my_msg)
     if g.settings.hair_enchant == 0 then
         return
     end
-    -- 乗せたのに「アイテムを乗せてください」が残ることがあるので、ここでも合わせ直す
-    hair_enchant_sync_slot_guide()
+    -- 以前はここで「アイテムを乗せてください」の案内(groupbox_1 など)を合わせ直していたが、
+    -- 新しい素の窓にはその部品が無く、案内は素の statusText が出す。こちらからは触らない
     if g.settings.hair_enchant_auto_open ~= 1 then
         return
     end
@@ -515,30 +527,12 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
     -- 「希望のオプションが出ても止まらない」形で出ていた
     -- **ctrl と str を当てにしないこと**(理由は g.hair_enchant_sync_from_screen)。
     -- 一覧を画面から読み直してから、選んだオプションの表示を作り直す
+    -- 以前はここで素の窓の bodyGbox1 に「選んだオプション」の一覧を書き足していたが、
+    -- 新しい素の窓にはその枠が無い(high_hairenchant.xml)。回している間の目標は
+    -- 素の repeatStatus(goalName1..3)が表示するので、こちらからは足さない
     function mini_addons_p_reroll_option_check(gbox, ctrl, str)
         g.hair_enchant_sync_from_screen(true)
         hair_enchant_mark_dirty()
-        local bodyGbox1 = GET_CHILD_RECURSIVELY(high_hairenchant, "bodyGbox1")
-        local dest = bodyGbox1:GetUserValue("DESTROY")
-        local bodyGbox1_1 = GET_CHILD_RECURSIVELY(high_hairenchant, "bodyGbox1_1")
-        if dest == "None" then
-            bodyGbox1:SetUserValue("DESTROY", "destroy")
-            DESTROY_CHILD_BYNAME(bodyGbox1, "bodyGbox1_1")
-        end
-        local bodyGbox1_1 = bodyGbox1:CreateOrGetControl("groupbox", "bodyGbox1_1", 5, 35, 370, 135)
-        AUTO_CAST(bodyGbox1_1)
-        bodyGbox1_1:RemoveAllChild()
-        bodyGbox1_1:SetSkinName("None")
-        bodyGbox1_1:SetGravity(ui.LEFT, ui.TOP)
-        local ypos = 10
-        for key, value in pairs(g.need_options) do
-            if value.is_check == 1 then
-                local op_name = string.format("%s %s", ClMsg("ItemRandomOptionGroupSTAT"), "{ol}" .. value.text)
-                local property_text = bodyGbox1_1:CreateOrGetControl("richtext", "property_text" .. key, 5, ypos, 0, 20)
-                property_text:SetText(op_name)
-                ypos = ypos + 25
-            end
-        end
     end
     local y = 5
     -- プリセットは 1 行にまとめる(ドロップリスト + 読込 / 保存 / 削除)。
@@ -689,12 +683,11 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
         end
     end
 
-    -- 素の演出(EFFECT_DURATION 0.5秒)を待たずに、結果が返った時点で次を撃つ。
-    -- 1 回あたり 0.5 秒縮むが、素の演出と HoldUI が重なるので既定は OFF。
+    -- 素の連続付与は、結果を受けてから ReserveScript で 0.5 秒待って次を撃つ
+    -- (新しい素の HIGH_HAIRENCHANT_SUCEECD_RESULT)。これを待たずに、結果が返った時点で
+    -- 次を撃つ(実装は run.lua の Mini_addons_HIGH_HAIRENCHANT_SUCEECD_RESULT)。
     -- **判定が古い状態を見る心配は無い**(結果が返ってから撃つことに変わりはない)。
-    -- 崩れるのは見た目だけなので、承知のうえで使う人向けに UI から選べるようにしてある。
-    -- 保存はしない。ウィンドウを開くたび OFF に戻す(付けっぱなしを忘れて
-    -- 「演出が変」と後から悩まないようにするため)
+    -- 既定は OFF。プリセットには保存するが、プリセットを選ばずに開いたときは OFF から始まる
     -- 名前の揃え方は mini_addons_p_reroll_option_check のコメントと同じ
     function mini_addons_p_hair_enchant_fast(gbox, ctrl)
         local reroll_option = ui.GetFrame(addon_name_lower .. "reroll_option")
@@ -713,11 +706,37 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
                      (g.lang == "Japanese" and "演出を待たずに実行" or
                          "Run without waiting for the effect"))
     fast:SetTextTooltip(g.lang == "Japanese" and
-                            "{ol}1 回あたり 0.5 秒ほど速くなります{nl}素の演出と重なるので見た目が乱れます{nl}希望オプションの判定は変わりません" or
-                            "{ol}About 0.5s faster per attempt{nl}It overlaps the game's effect, so the animation looks rough{nl}Option matching is unaffected")
+                            "{ol}結果が返ったらすぐ次を実行します{nl}(ゲーム標準は 1 回ごとに 0.5 秒待ちます){nl}希望オプションの判定は変わりません" or
+                            "{ol}Fires the next attempt as soon as the result arrives{nl}(the game waits 0.5s between attempts){nl}Option matching is unaffected")
     fast:SetEventScript(ui.LBUTTONUP, (addon_name_lower .. "_hair_enchant_fast"))
     if reroll_option:GetUserValue("FAST") == "yes" then
         fast:SetCheck(1)
+    end
+    y = y + 27
+
+    -- 「ランクアップ時に停止」。以前は素の付与ウィンドウにあった rank_up チェックを
+    -- 読んでいたが、新しい素ではそのチェックが素の設定窓(hairenchant_option)へ移った。
+    -- あちらは素が開くたびに初期化する持ち物なので、こちらの窓に自前で持つ。
+    -- 保存はしない(素のチェックと同じく、窓を作るたび OFF から始まる)。
+    -- 組み直しでは UserValue "RANK_UP_STOP" から戻す
+    function mini_addons_p_hair_enchant_rank_up(gbox, ctrl)
+        local reroll_option = ui.GetFrame(addon_name_lower .. "reroll_option")
+        if reroll_option == nil then
+            return
+        end
+        local on = ctrl:IsChecked() == 1
+        reroll_option:SetUserValue("RANK_UP_STOP", on and "yes" or "no")
+        core_g.vlog("mini_addons: ヘアエンチャント ランクアップ時に停止 = %s", on and "ON" or "OFF")
+    end
+    local rank_up = gbox:CreateOrGetControl("checkbox", "rank_up_stop", 10, y, 0, 20)
+    AUTO_CAST(rank_up)
+    rank_up:SetText("{ol}" .. (g.lang == "Japanese" and "ランクアップ時に停止" or "Stop on rank up"))
+    rank_up:SetTextTooltip(g.lang == "Japanese" and
+                               "{ol}ランクが上がったら止めます{nl}目標ランクを選んでいる間は使いません" or
+                               "{ol}Stops when the item ranks up{nl}Not used while a target rank is selected")
+    rank_up:SetEventScript(ui.LBUTTONUP, (addon_name_lower .. "_hair_enchant_rank_up"))
+    if reroll_option:GetUserValue("RANK_UP_STOP") == "yes" then
+        rank_up:SetCheck(1)
     end
     y = y + 27
 
@@ -734,7 +753,8 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
             count = HAIR_ENCHANT_REPEAT_MAX
             repeat_count:SetText(tostring(count))
         end
-        SET_REPEAT_COUNT_TEXT(count)
+        -- 以前は素の回数表示(SET_REPEAT_COUNT_TEXT)へも写していたが、新しい素には無い。
+        -- 回している間の回数は素の repeatStatus(repeatCount / repeatRemaining)が出す
     end
     local repeat_count = gbox:CreateOrGetControl("edit", "repeat_count", 330, y, 60, 30)
     AUTO_CAST(repeat_count)
@@ -757,9 +777,8 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
     else
         -- **初期値に手持ちのスクロール数を入れないこと。** 何気なく押しただけで
         -- 全部溶ける形になる。全部使いたいときは隣の ALL ボタンで明示的に入れる。
-        -- 0 は素に合わせた値。素の入力欄(hairenchant_option の repeatCnt)も
-        -- INI_REPEAT_COUNT が 0 を入れており、素のループも 0 と 1 はどちらも
-        -- 「1 回だけ」(cnt > 1 のときだけ続行)。こちらも 0 は 1 回として扱う
+        -- 0 は「1 回だけ」として扱う(素の HIGH_HAIRENCHANT_START_REPEAT は limit < 1 を
+        -- 受け付けないので、渡すときに 1 へ丸める。run.lua)
         repeat_count:SetText(0)
     end
 
@@ -791,9 +810,14 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
         hair_enchant_mark_dirty()
         -- 手で選び直したときは、回している最中でも目標を差し替える
         -- (組み直しによる "None" 落ちと違い、これは利用者の意思表示)
-        local reroll_option = ui.GetFrame(addon_name_lower .. "reroll_option")
-        if reroll_option ~= nil then
-            reroll_option:SetUserValue("RANK_GOAL", rank)
+        -- ランクの判定は結果ごとにこちらが行う(run.lua の SUCEECD_RESULT)ので、控えを
+        -- 書き換えれば次の結果から効く。**希望オプションは回し始めに素へ渡した分のまま**
+        -- (素の activeRepeat は素の local で、外から差し替えられない)
+        local run = g.hair_enchant_run
+        if run ~= nil then
+            run.rank_goal = hair_enchant_rank_index(rank) ~= nil and rank or nil
+            core_g.vlog("mini_addons: ヘアエンチャント 回している最中に目標ランクを %s へ変えた(id=%s / 希望オプションは開始時のまま)",
+                tostring(rank), tostring(run.id))
         end
         hair_enchant_apply_rank_until(rank)
     end
@@ -823,9 +847,19 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
                 end
             end
         end
-        -- 素の「ランクアップ時に停止」も、目標ランク指定中は見に行かないので灰色にする
-        hair_enchant_set_rank_up_enabled(not disabled)
-        core_g.vlog("mini_addons: ヘアエンチャント 目標ランク = %s(希望オプションのチェック %d 件と素のランクアップ停止を%s)",
+        -- 「ランクアップ時に停止」も、目標ランク指定中は見に行かないので灰色にする。
+        -- 以前は素の窓の rank_up を灰色にしていた(戻し忘れの注意が要った)が、
+        -- 新しい素ではそのチェックが素の設定窓へ移ったので、こちらの窓の自前のチェックを塞ぐ。
+        -- **SetColorTone は使わないこと**(キャプションの影が戻らない。色タグで入れ替える)
+        local rank_up = gbox and GET_CHILD_RECURSIVELY(gbox, "rank_up_stop")
+        if rank_up ~= nil then
+            AUTO_CAST(rank_up)
+            rank_up:SetEnable(disabled and 0 or 1)
+            rank_up:EnableHitTest(disabled and 0 or 1)
+            rank_up:SetText((disabled and "{ol}{#888888}" or "{ol}") ..
+                                (g.lang == "Japanese" and "ランクアップ時に停止" or "Stop on rank up"))
+        end
+        core_g.vlog("mini_addons: ヘアエンチャント 目標ランク = %s(希望オプションのチェック %d 件とランクアップ時に停止を%s)",
             rank == "None" and "指定なし" or rank, #(g.hair_enchant_option_names or {}),
             disabled and "無効化" or "有効化")
     end
@@ -884,11 +918,7 @@ hair_enchant_build_reroll_body = function(reroll_option, item_grade, item_rank)
     -- 「何を元に組んだか」を最後に記録する。これが hair_enchant_refresh_if_changed の
     -- 比較対象になるので、組み直したら必ず更新すること(忘れると毎回組み直し続ける)
     reroll_option:SetUserValue("BUILD_SIG", hair_enchant_build_signature(item_grade, item_rank))
-    -- **BUILD_SIG と対で控えること。** hair_enchant_refresh_if_changed は
-    -- 「対象が別のアクセに載せ替わったか」を TARGET_GUID で見て、そのときだけ
-    -- 控えたランクを入れ直す。ここで入れないと控えが空のままなので、窓を開いてから
-    -- 最初に BUILD_SIG が変わった回で必ず「別のアクセ」と判定され、
-    -- 「ランクアップ時に停止」が 1 回目だけ効かなくなる
-    reroll_option:SetUserValue("TARGET_GUID", hair_enchant_target_guid())
+    -- (以前は TARGET_GUID も控えて、自前のループのランクの控えを入れ直していた。
+    --  ランクアップの判定は素の結果の isRankUp を使うようになったので不要。run.lua)
 end
 

@@ -114,7 +114,7 @@ function Monster_card_changer_update_protect_view()
     for _, color in ipairs(g.monster_card_changer_colors) do
         local locked = colors[color] == 1
         -- チェックボックスのラベル。保護中だけ目立つ色にする
-        local checkbox = GET_CHILD(monstercardslot, color)
+        local checkbox = Monster_card_changer_find_checkbox(monstercardslot, color)
         if checkbox then
             AUTO_CAST(checkbox)
             local label = g.lang == "Japanese" and "保護" or "LOCK"
@@ -240,10 +240,185 @@ function monster_card_changer_on_init()
     end
     if g.get_map_type() == "City" then
         Monster_card_changer_inventory_frame_init()
-        g.setup_hook_and_event(g.addon, "CARD_PRESET_CHANGE_NAME_EXEC",
-            "Monster_card_changer_CARD_PRESET_CHANGE_NAME_EXEC", false)
-        g.setup_hook(Monster_card_changer_CARD_PRESET_LOAD, "CARD_PRESET_LOAD")
+        -- 2026-12-25 のパッチより前は、ここで CARD_PRESET_CHANGE_NAME_EXEC と CARD_PRESET_LOAD にも
+        -- フックを掛けていた。**新しい素では掛けないこと。**
+        --   * CARD_PRESET_CHANGE_NAME_EXEC は、カード帳(monstercardslot)の「プリセット」タブで
+        --     ゲーム側のプリセットの名前を変えるときにも呼ばれる(monstercardpreset.lua の
+        --     CARD_PRESET_CHANGE_NAME)。横取りすると素の名前変更が MCC のプリセットの名前変更に
+        --     化ける。MCC の名前変更は、MCC の窓の nameBtn を自前の関数へ付け替えて行う。
+        --   * CARD_PRESET_LOAD は monstercardslot だけを描き直すようになり、monstercardpreset を
+        --     開いたり描き直したりしなくなった。描き直し返す理由が無い。
+        g.setup_hook(Monster_card_changer_MONSTERCARDSLOT_FRAME_CLOSE, "MONSTERCARDSLOT_FRAME_CLOSE")
     end
+end
+
+-- 新しいカード帳(2026-12-25 のパッチ以降)かどうか。
+-- 見分け方は IMC が ui.ipf/uiscp/addon_compatibility.lua(nexus116CardInit)で使っているのと同じく、
+-- monstercardslot に「プリセット」タブ(f1CardPresets)があるかで見る。
+-- 新しい窓では applyBtn は**素のプリセット適用ボタン**(CARD_PRESET_APPLY_PRESET)なので、
+-- 書き換えると素の機能が壊れる。
+function Monster_card_changer_is_new_cardslot()
+    local monstercardslot = ui.GetFrame("monstercardslot")
+    return monstercardslot ~= nil and monstercardslot:GetChild("f1CardPresets") ~= nil
+end
+
+-- MCC の窓(素の monstercardpreset を土台に借りている)を閉じる。
+-- 素の MONSTERCARDPRESET_FRAME_CLOSE は、新しい素ではカード帳を「現在の装備」タブへ戻すだけで
+-- monstercardpreset を閉じない(monstercardpreset.lua)。なので閉じるのはこちらで行う。
+-- RunUpdateScript からも呼ぶので 0 を返して止める。
+function Monster_card_changer_close_preset()
+    local monstercardpreset = ui.GetFrame("monstercardpreset")
+    if monstercardpreset and monstercardpreset:IsVisible() == 1 then
+        ui.CloseFrame("monstercardpreset")
+        g.vlog("[MCC] MCC の窓を閉じた")
+    end
+    Monster_card_changer_unhide_preset(monstercardpreset)
+    return 0
+end
+
+-- CC Helper の自動処理(搬入の REMOVE / 搬出の EQUIP)の間だけ、MCC の窓を画面の外へ出しておく。
+-- 窓は閉じない(IsVisible のまま)。MCC の処理は窓が開いていることを前提に動く所がある
+-- (Monster_card_changer_preset_card_set は閉じていたら描かない)ので、見えない所へ動かすだけにする。
+-- 元の位置は覚えておき、閉じるときに戻す(戻さないと、次に手で開いたときも画面の外に出る)。
+function Monster_card_changer_hide_preset(frame)
+    if not frame then
+        return
+    end
+    if not g.monster_card_changer_hidden_pos then
+        g.monster_card_changer_hidden_pos = {frame:GetX(), frame:GetY()}
+    end
+    -- 素の monstercardpreset.xml は layout_gravity="center center" なので、そのままだと SetOffset は
+    -- 画面中央からの距離として読まれる。控えた GetX/GetY(画面左上からの座標)と基準をそろえるため、
+    -- 隠すときも戻すときも先に左上基準にする(Monster_card_changer_place_preset_frame も左上基準)
+    frame:SetGravity(ui.LEFT, ui.TOP)
+    frame:SetOffset(ui.GetClientInitialWidth() + 200, frame:GetY())
+    g.vlog("[MCC] CC Helper の自動処理なので窓を画面の外へ出した(元の位置 %d,%d)",
+        g.monster_card_changer_hidden_pos[1], g.monster_card_changer_hidden_pos[2])
+end
+
+function Monster_card_changer_unhide_preset(frame)
+    local pos = g.monster_card_changer_hidden_pos
+    if not pos then
+        return
+    end
+    g.monster_card_changer_hidden_pos = nil
+    if frame then
+        frame:SetGravity(ui.LEFT, ui.TOP)
+        frame:SetOffset(pos[1], pos[2])
+        g.vlog("[MCC] 窓を元の位置へ戻した %d,%d", pos[1], pos[2])
+    end
+end
+
+-- カード帳が閉じられたら MCC の窓も一緒に閉じる。
+-- 旧い素の MONSTERCARDSLOT_CLOSE は monstercardpreset も閉じていたが、新しい素は閉じない
+-- (monstercardslot.lua の MONSTERCARDSLOT_CLOSE / MONSTERCARDSLOT_FRAME_CLOSE)。
+-- MONSTERCARDSLOT_FRAME_CLOSE は monstercardslot.xml の CloseScp なので、× でも ESC でも通る。
+function Monster_card_changer_MONSTERCARDSLOT_FRAME_CLOSE(...)
+    local origin = g.FUNCS["MONSTERCARDSLOT_FRAME_CLOSE"]
+    local result = nil
+    if origin then
+        result = origin(...)
+    end
+    if g.settings.monster_card_changer.use ~= 0 then
+        Monster_card_changer_close_preset()
+    end
+    return result
+end
+
+-- MCC の窓のカード 12 枠を空にする。
+-- 旧い素の CARD_PRESET_CLEAR_SLOT(frame) は「全部空にする」だったが、新しい素では
+-- CARD_PRESET_CLEAR_SLOT(group, groupSlotIndex) = **ゲーム側プリセットの 1 枠を空にしてサーバーへ保存する**
+-- 関数に変わった(monstercardpreset.lua)。呼ぶとゲームのプリセットを書き換えうるので使わない。
+-- 描画だけを行う素の CARD_SLOT_RENDER(frame, group, index, ...)(monstercardslot.lua)を、
+-- 枠ごとに呼んで空にする。CARD_SLOT_RENDER は frame を引数で受け取り、
+-- <group>cardGbox / <group>card_slotset / <group>card_labelset を引くだけなので、
+-- 同じ名前の部品を持つ monstercardpreset にもそのまま使える。
+function Monster_card_changer_clear_preset_view(frame)
+    if not frame then
+        return
+    end
+    if type(CARD_SLOT_RENDER) ~= "function" then
+        if not g.monster_card_changer_render_warned then
+            g.monster_card_changer_render_warned = true
+            g.vlog("{#FF6347}[MCC] 素の CARD_SLOT_RENDER が無いので、MCC のプリセットの中身を表示できない{/}")
+        end
+        return
+    end
+    for i = 0, g.monster_card_changer_slot_count - 1 do
+        local group = CARD_SLOT_GET_GROUP_NAME(i)
+        CARD_SLOT_RENDER(frame, group, CARD_SLOT_GET_GROUP_SLOT_INDEX(group, i))
+    end
+end
+
+-- MCC の窓の 1 枠(slot_no は 1〜12)へカードを描く。サーバーへは何も送らない。
+-- 旧い素の _CARD_PRESET_SLOT_EQUIP(slotIndex, ...) の置き換え(新しい素では消えた)。
+-- 色(グループ)はカードの CardGroupName ではなく**枠の位置**から決める。
+-- 書き込むプリセットの並びも枠の位置なので、表示もそれに揃える。
+function Monster_card_changer_render_preset_slot(frame, slot_no, card_id, card_lv, card_exp)
+    if not frame or type(CARD_SLOT_RENDER) ~= "function" then
+        return
+    end
+    local group = CARD_SLOT_GET_GROUP_NAME(slot_no - 1)
+    CARD_SLOT_RENDER(frame, group, CARD_SLOT_GET_GROUP_SLOT_INDEX(group, slot_no - 1), card_id, card_lv, card_exp)
+end
+
+-- 色の保護チェックボックスを探す。新しい窓では <group>cardGbox の子、旧い窓では窓の直下に置く。
+function Monster_card_changer_find_checkbox(monstercardslot, color)
+    if not monstercardslot then
+        return nil
+    end
+    local group = g.monster_card_changer_color_groups[color]
+    local gbox = group and GET_CHILD_RECURSIVELY(monstercardslot, group .. "cardGbox")
+    local checkbox = gbox and GET_CHILD(gbox, color)
+    if checkbox then
+        return checkbox
+    end
+    return GET_CHILD(monstercardslot, color)
+end
+
+-- MCC の窓をカード帳と重ならない位置へ動かす。
+-- 新しいカード帳はキャラクター情報(status)の右隣に、インベントリの手前まで幅を取って
+-- 置かれる(monstercardslot.lua の MONSTERCARDSLOT_F1_POSITION / status.lua の STATUS_F1_POSITION_GEAR)。
+-- monstercardpreset.xml は画面中央 +160 のままなので、放っておくとカード帳の上に重なる。
+-- 置く先は「カード帳の左(キャラクター情報の上)」→「カード帳の右」の順に試し、
+-- どちらにも収まらなければ素の位置のままにする。
+function Monster_card_changer_place_preset_frame()
+    -- 画面の外へ出しているときは動かさない(Monster_card_changer_hide_preset)
+    if g.monster_card_changer_hidden_pos then
+        return 0
+    end
+    local monstercardpreset = ui.GetFrame("monstercardpreset")
+    local monstercardslot = ui.GetFrame("monstercardslot")
+    if not monstercardpreset or monstercardpreset:IsVisible() == 0 or not monstercardslot or
+        monstercardslot:IsVisible() == 0 then
+        return 0
+    end
+    local bg = GET_CHILD(monstercardpreset, "bg")
+    local width = monstercardpreset:GetWidth()
+    -- 窓は 600 幅だが、見えている bg は中央寄せの 550 幅。左右の透明な余白ぶんだけ寄せてよい
+    local pad = bg and math.floor((width - bg:GetWidth()) / 2) or 0
+    local scale = tonumber(monstercardslot:GetUserValue("F1_CARD_SCALE")) or
+                      tonumber(monstercardslot:GetUserValue("F1_GEAR_SCALE")) or 1
+    local slot_x = monstercardslot:GetX()
+    local slot_right = slot_x + math.floor(monstercardslot:GetWidth() * scale)
+    local client_width = ui.GetClientInitialWidth()
+    local gap = 8
+    local x = nil
+    local where = "素の位置"
+    if slot_x - gap - (width - pad) >= 0 then
+        x = slot_x - gap - (width - pad)
+        where = "カード帳の左"
+    elseif slot_right + gap - pad + width <= client_width then
+        x = slot_right + gap - pad
+        where = "カード帳の右"
+    end
+    if x then
+        monstercardpreset:SetGravity(ui.LEFT, ui.TOP)
+        monstercardpreset:SetOffset(x, monstercardslot:GetY())
+    end
+    g.vlog("[MCC] 窓の位置: %s x=%s カード帳 x=%d〜%d scale=%s 画面幅=%d", where, tostring(x), slot_x,
+        slot_right, tostring(scale), client_width)
+    return 0
 end
 
 function Monster_card_changer_not_use()
@@ -251,17 +426,32 @@ function Monster_card_changer_not_use()
     local mcc = GET_CHILD(inventory, "mcc")
     if mcc then
         DESTROY_CHILD_BYNAME(inventory, "mcc")
+        g.inventory_toolbar_layout()
     end
     local monster_card_changer = ui.GetFrame(addon_name_lower .. "monster_card_changer")
     if monster_card_changer then
         ui.DestroyFrame(monster_card_changer:GetName())
     end
     local monstercardslot = ui.GetFrame("monstercardslot")
-    local applyBtn = GET_CHILD(monstercardslot, "applyBtn")
-    if applyBtn then
-        applyBtn:SetEventScript(ui.LBUTTONUP, "MONSTERCARDPRESET_FRAME_OPEN")
+    -- 新しい窓の applyBtn は素のプリセット適用ボタンなので触らない(Monster_card_changer_is_new_cardslot)
+    if not Monster_card_changer_is_new_cardslot() then
+        local applyBtn = GET_CHILD(monstercardslot, "applyBtn")
+        if applyBtn then
+            applyBtn:SetEventScript(ui.LBUTTONUP, "MONSTERCARDPRESET_FRAME_OPEN")
+        end
     end
     local monstercardpreset = ui.GetFrame('monstercardpreset')
+    -- MCC が付け替えた close / nameBtn を素の割り当てへ戻す(monstercardpreset.xml の LBtnUpScp)
+    local close_btn = GET_CHILD(monstercardpreset, "close")
+    if close_btn then
+        close_btn:SetEventScript(ui.LBUTTONUP, "MONSTERCARDPRESET_FRAME_CLOSE()")
+    end
+    local name_btn = GET_CHILD(monstercardpreset, "nameBtn")
+    if name_btn then
+        name_btn:SetEventScript(ui.LBUTTONUP, "CARD_PRESET_CHANGE_NAME")
+    end
+    Monster_card_changer_close_preset()
+    Monster_card_changer_compact_preset(monstercardpreset, false)
     local preset_list = GET_CHILD_RECURSIVELY(monstercardpreset, "preset_list")
     preset_list:ShowWindow(1)
     local saveBtn = GET_CHILD_RECURSIVELY(monstercardpreset, "saveBtn")
@@ -298,6 +488,10 @@ function Monster_card_changer_not_use()
         local group = g.monster_card_changer_color_groups[color]
         local gbox = GET_CHILD_RECURSIVELY(monstercardslot, group .. "cardGbox")
         if gbox then
+            -- 新しい窓ではチェックボックスを色の箱の中に置いている
+            if GET_CHILD(gbox, color) then
+                gbox:RemoveChild(color)
+            end
             local sets = {}
             local slotset = GET_CHILD(gbox, group .. "card_slotset")
             local labelset = GET_CHILD(gbox, group .. "card_labelset")
@@ -321,14 +515,30 @@ function Monster_card_changer_not_use()
     end
 end
 
-function Monster_card_changer_CARD_PRESET_CHANGE_NAME_EXEC(my_frame, my_msg)
-    local input_frame, ctrl = g.get_event_args(my_msg)
-    if g.settings.monster_card_changer.use == 0 then
-        g.FUNCS["CARD_PRESET_CHANGE_NAME_EXEC"](input_frame, ctrl)
-        return
+-- MCC の窓の nameBtn(ペンのボタン)。MCC のプリセット(設定ファイル側)の名前を変える。
+-- 旧版は素の CARD_PRESET_CHANGE_NAME_EXEC を横取りしていたが、新しい素ではカード帳の
+-- 「プリセット」タブ(ゲーム側のプリセット)の名前変更も同じ関数を通るので、横取りすると
+-- そちらが壊れる。**ボタンの割り当てを自前の関数へ付け替えて、素の関数には触らない。**
+-- 入力欄の出し方は素の CARD_PRESET_CHANGE_NAME(monstercardpreset.lua)と同じ。
+function Monster_card_changer_change_name()
+    local page = Monster_card_changer_current_page()
+    local preset = g.monster_card_changer_settings.presets[page + 1]
+    local inputstring = ui.GetFrame("inputstring")
+    if inputstring then
+        inputstring:SetUserValue("InputType", "InputNameForChange")
     end
-    local new_name = GET_INPUT_STRING_TXT(input_frame)
-    local name_str = TRIM_STRING_WITH_SPACING(new_name)
+    INPUT_STRING_BOX(ClMsg("ChangeAncientDefenseDeckTabName"), "Monster_card_changer_change_name_exec",
+        preset and preset.name or "", 0, 16)
+    g.vlog("[MCC] 名前変更の入力欄を開いた プリセット %d", page + 1)
+end
+
+-- 引数の受け方は素の CARD_PRESET_CHANGE_NAME_EXEC(input, ctrl) と同じ
+-- (Enter で呼ばれると ctrl が入力欄 inputstr になる)。
+function Monster_card_changer_change_name_exec(input, ctrl)
+    if ctrl and ctrl:GetName() == "inputstr" then
+        input = ctrl
+    end
+    local name_str = TRIM_STRING_WITH_SPACING(GET_INPUT_STRING_TXT(input))
     if name_str == '' then
         ui.SysMsg(ClMsg('InvalidStringOrUnderMinLen'))
         return
@@ -336,45 +546,21 @@ function Monster_card_changer_CARD_PRESET_CHANGE_NAME_EXEC(my_frame, my_msg)
     local page = Monster_card_changer_current_page()
     g.monster_card_changer_settings.presets[page + 1].name = name_str
     Monster_card_changer_save_settings()
-    _DISABLE_CARD_PRESET_CHANGE_NAME_BTN()
-    input_frame:ShowWindow(0)
+    input:ShowWindow(0)
+    g.vlog("[MCC] プリセット %d の名前を変更: %s", page + 1, name_str)
     local monster_card_changer = ui.GetFrame(addon_name_lower .. "monster_card_changer")
+    if not monster_card_changer then
+        return
+    end
     AUTO_CAST(monster_card_changer)
     monster_card_changer:SetUserValue("PAGE", page)
     Monster_card_changer_preset_open(monster_card_changer)
 end
 
--- 素の CARD_PRESET_LOAD はサーバーからプリセットの応答が届くたびに画面を描き直す。
--- 描かれるのは**ゲーム側のプリセット**＝こちらが作業用に借りている枠の中身なので、
--- REMOVE の直後に画面を開き直すと「ほぼ空」の状態が一瞬出ていた
--- (画面を開くときの読み込み用に RequestCardPreset を投げているため、必ず通る)。
---
--- 素を呼んだ直後に、こちらの表示で描き直す。
--- **素の中身を書き写さないこと**(CLAUDE.md)。ここは素をそのまま呼んで後ろに足すだけ。
-function Monster_card_changer_CARD_PRESET_LOAD(...)
-    local origin = g.FUNCS["CARD_PRESET_LOAD"]
-    if origin then
-        origin(...)
-    end
-    if g.settings.monster_card_changer.use == 0 then
-        return
-    end
-    -- **動作中は描き直さないこと。** preset_card_set は ready を 1 に戻すので、
-    -- CC Helper 連携の待ち合わせ(1 を合図に動き出す)と衝突して二重に走る。
-    -- 動作中の見た目は、終わったときにまとめて描き直せばよい。
-    if g.monster_card_changer_busy_flag then
-        return
-    end
-    local monster_card_changer = ui.GetFrame(addon_name_lower .. "monster_card_changer")
-    if not monster_card_changer then
-        return
-    end
-    Monster_card_changer_preset_card_set(monster_card_changer)
-end
-
 function Monster_card_changer_inventory_frame_init()
     local inventory = ui.GetFrame('inventory')
-    local mcc = inventory:CreateOrGetControl("button", "mcc", 3, 345, 30, 30)
+    -- 置き場所はタイトル帯(g.inventory_toolbar_layout が並べる)
+    local mcc = inventory:CreateOrGetControl("button", "mcc", 0, 0, 30, 30)
     AUTO_CAST(mcc)
     mcc:SetSkinName("test_red_button")
     mcc:SetTextAlign("right", "center")
@@ -382,6 +568,18 @@ function Monster_card_changer_inventory_frame_init()
     mcc:SetTextTooltip(g.lang == "Japanese" and "{ol}カード自動搬出入、自動着脱{/}" or
                            "{ol}Automatic card loading/unloading, automatic insertion/removal{nl}")
     mcc:SetEventScript(ui.LBUTTONUP, "Monster_card_changer_monstercardpreset_open")
+    g.inventory_toolbar_layout()
+    -- 旧い窓の applyBtn は「プリセット窓を開く」ボタンだったので MCC の窓の開閉へ付け替えていた。
+    -- **新しい窓では付け替えないこと。** applyBtn は素のプリセット適用(CARD_PRESET_APPLY_PRESET)に
+    -- なっており、書き換えると素の機能が壊れる(IMC も addon_compatibility.lua の nexus116CardInit で
+    -- 本家向けに元へ戻している)。新しい窓では MCC の窓はインベントリの mcc ボタンからだけ開く。
+    if Monster_card_changer_is_new_cardslot() then
+        if not g.monster_card_changer_new_ui_logged then
+            g.monster_card_changer_new_ui_logged = true
+            g.vlog("[MCC] 新しいカード帳なので applyBtn は書き換えない(開くのはインベントリの mcc ボタン)")
+        end
+        return
+    end
     local monstercardslot = ui.GetFrame("monstercardslot")
     local applyBtn = GET_CHILD(monstercardslot, "applyBtn")
     AUTO_CAST(applyBtn)
@@ -393,6 +591,8 @@ end
 -- MONSTERCARDSLOT_CLOSE を呼ぶと、カード装着の窓ごと消えてしまう
 -- (goddesscardslot も巻き込む)。素の applyBtn も MONSTERCARDPRESET_FRAME_OPEN を
 -- 割り当てているだけで、カード装着の窓は閉じない。
+-- **旧いカード帳でだけ使う。** 新しいカード帳の applyBtn は素のプリセット適用ボタンなので
+-- ここへは付け替えない(Monster_card_changer_inventory_frame_init)。
 function Monster_card_changer_toggle_preset()
     local monstercardpreset = ui.GetFrame("monstercardpreset")
     if monstercardpreset and monstercardpreset:IsVisible() == 1 then
@@ -400,24 +600,63 @@ function Monster_card_changer_toggle_preset()
         -- 素の CARD_PRESET_LOAD が応答のたびに無条件で ui.OpenFrame を呼ぶので、
         -- 覚えておかないと勝手に開き直る
         g.monster_card_changer_closed_by_user = 1
-        MONSTERCARDPRESET_FRAME_CLOSE()
+        Monster_card_changer_close_preset()
         return
     end
     Monster_card_changer_monstercardpreset_open()
 end
 
-function Monster_card_changer_monstercardpreset_open(is_cc_helper)
-    local monstercardpreset = ui.GetFrame('monstercardpreset')
-    if monstercardpreset:IsVisible() == 1 and is_cc_helper ~= 1 then
+-- カード帳(monstercardslot)を開かずに MCC の窓だけで動くか。
+-- 2026-12-25 のパッチでカード帳はキャラクター情報(status。左側の PIP 窓)の中に入り、
+-- 素の MONSTERCARDSLOT_FRAME_OPEN は status を開くようになった。status とチーム倉庫は
+-- どちらも左側の PIP 窓(素の xml の open="pip")で、status を開くと倉庫が閉じる。
+-- MCC の EQUIP / REMOVE はサーバーへの要求(SCR_TX_APPLY_CARD_PRESET と倉庫の出し入れ)と
+-- 設定ファイルの保護色だけで動き、カード帳は見た目と保護色のチェックボックスのためだけに
+-- 開いていたので、倉庫が開いている間は開かない。monstercardpreset は PIP 窓ではないので開ける。
+function Monster_card_changer_without_cardslot()
+    local accountwarehouse = ui.GetFrame("accountwarehouse")
+    return type(_G["MONSTERCARDSLOT_F1_EQUIPPED"]) == "function" and accountwarehouse ~= nil and
+               accountwarehouse:IsVisible() == 1
+end
+
+-- カード帳を閉じる。**開いていないときは素を呼ばない。** 倉庫を開いたまま使っている間は
+-- カード帳を開いていないので、閉じる処理(status の見た目を戻す)を走らせる理由が無い。
+-- RunUpdateScript からも呼ぶので 0 を返す。
+function Monster_card_changer_close_cardslot()
+    local monstercardslot = ui.GetFrame("monstercardslot")
+    if monstercardslot and monstercardslot:IsVisible() == 1 then
         MONSTERCARDSLOT_CLOSE()
+    end
+    return 0
+end
+
+-- hidden = 1: CC Helper の自動処理用。窓を画面の外で開く(Monster_card_changer_hide_preset)
+function Monster_card_changer_monstercardpreset_open(is_cc_helper, hidden)
+    local monstercardpreset = ui.GetFrame('monstercardpreset')
+    -- 前回の自動処理で外へ出したままなら、まず戻す(手で開くときに見えなくならないように)
+    if hidden ~= 1 then
+        Monster_card_changer_unhide_preset(monstercardpreset)
+    end
+    if monstercardpreset:IsVisible() == 1 and is_cc_helper ~= 1 then
+        -- 新しい素の MONSTERCARDSLOT_CLOSE は monstercardpreset を閉じないので、こちらも閉じる
+        Monster_card_changer_close_cardslot()
+        Monster_card_changer_close_preset()
         return
     end
-    MONSTERCARDSLOT_FRAME_OPEN()
+    if Monster_card_changer_without_cardslot() then
+        g.vlog("[MCC] 倉庫が開いているのでカード帳を開かずに MCC の窓だけ開く(保護: %s)",
+            Monster_card_changer_color_text())
+    else
+        MONSTERCARDSLOT_FRAME_OPEN()
+    end
     -- **窓を開くのはここで済ませる。** 以前は 1 秒後の描き直し(preset_card_set)の中で
     -- 開いていたので、1 秒以内に閉じると予約が後から発火して**開き直していた**。
     g.monster_card_changer_closed_by_user = nil
     ui.OpenFrame("monstercardpreset")
     monstercardpreset:ShowWindow(1)
+    if hidden == 1 then
+        Monster_card_changer_hide_preset(monstercardpreset)
+    end
     local monster_card_changer = ui.CreateNewFrame("notice_on_pc", addon_name_lower .. "monster_card_changer", 0, 0, 0,
         0)
     AUTO_CAST(monster_card_changer)
@@ -426,12 +665,63 @@ function Monster_card_changer_monstercardpreset_open(is_cc_helper)
     Monster_card_changer_preset_open(monster_card_changer)
 end
 
+-- 素の monstercardpreset の大きさ(monstercardpreset.xml)。MCC で畳むときと戻すときに使う
+g.monster_card_changer_preset_sizes = {
+    frame = {600, 745},
+    bg = {550, 380},
+    pip4 = {550, 61},
+    mainGbox = {600, 316}
+}
+-- MCC で使うときは、下半分の「適用効果」(optionGbox / optionBtn)を隠して窓を詰める。
+-- 新しい素は適用効果をカード帳(monstercardslot)の側で出しており、monstercardpreset は
+-- 素からはもう開かれない(MONSTERCARDPRESET_FRAME_OPEN の定義だけが残っている)ので、MCC では空の枠になっていた。
+-- 窓は hittestframe なので、見えない下半分も裏へのクリックを塞ぐ。隠すだけでなく窓ごと縮める。
+-- bg / pip4 / mainGbox は resizebyparent で窓と一緒に縮むので、縮めた後に元の大きさへ戻す。
+-- compact = false で素の大きさへ戻す(Monster_card_changer_not_use)。
+function Monster_card_changer_compact_preset(frame, compact)
+    if not frame then
+        return
+    end
+    for _, name in ipairs({"optionGbox", "optionBtn"}) do
+        local ctrl = GET_CHILD(frame, name)
+        if ctrl then
+            ctrl:ShowWindow(compact and 0 or 1)
+        end
+    end
+    local sizes = g.monster_card_changer_preset_sizes
+    local height = compact and 390 or sizes.frame[2]
+    if frame:GetHeight() ~= height then
+        frame:Resize(sizes.frame[1], height)
+        for _, name in ipairs({"bg", "pip4", "mainGbox"}) do
+            local ctrl = GET_CHILD(frame, name)
+            if ctrl then
+                ctrl:Resize(sizes[name][1], sizes[name][2])
+            end
+        end
+        local bg = GET_CHILD(frame, "bg")
+        g.vlog("[MCC] 窓の大きさ %s: 窓=%dx%d bg=%s", compact and "詰めた" or "戻した", frame:GetWidth(),
+            frame:GetHeight(), bg and (bg:GetWidth() .. "x" .. bg:GetHeight()) or "無")
+    end
+end
+
 function Monster_card_changer_preset_open(monster_card_changer)
     local monstercardpreset = ui.GetFrame('monstercardpreset')
+    Monster_card_changer_compact_preset(monstercardpreset, true)
     -- 前回の動作が残した ready を持ち越さない。CC Helper 連携は ready == 1 を合図に
     -- REMOVE を始めるので、古い値のまま開くと画面が整う前に動き出す。
     g.monster_card_changer_ready = nil
-    CARD_PRESET_CLEAR_SLOT(monstercardpreset)
+    Monster_card_changer_clear_preset_view(monstercardpreset)
+    -- 素の close は MONSTERCARDPRESET_FRAME_CLOSE()(新しい素ではカード帳のタブを戻すだけで窓を閉じない)、
+    -- nameBtn は CARD_PRESET_CHANGE_NAME(ゲーム側プリセットの名前変更)なので、どちらも付け替える
+    local close_btn = GET_CHILD(monstercardpreset, "close")
+    if close_btn then
+        close_btn:SetEventScript(ui.LBUTTONUP, "Monster_card_changer_close_preset")
+    end
+    local name_btn = GET_CHILD(monstercardpreset, "nameBtn")
+    if name_btn then
+        name_btn:SetEventScript(ui.LBUTTONUP, "Monster_card_changer_change_name")
+        name_btn:SetEnable(1)
+    end
     monstercardpreset:RemoveChild("drop_list")
     local drop_list = monstercardpreset:CreateOrGetControl('droplist', 'drop_list', 45, 66, 178, 20)
     AUTO_CAST(drop_list)
@@ -517,9 +807,27 @@ function Monster_card_changer_preset_open(monster_card_changer)
         x = 365,
         y = 210
     }}
+    local new_cardslot = Monster_card_changer_is_new_cardslot()
     for _, color_info in ipairs(card_colors) do
         local color_name = color_info.name
-        local checkbox = monstercardslot:CreateOrGetControl('checkbox', color_name, color_info.x, color_info.y, 25, 25)
+        local parent = monstercardslot
+        local x, y = color_info.x, color_info.y
+        if new_cardslot then
+            -- 新しいカード帳は 4 色が縦に並ぶ 410x102 の箱(<group>cardGbox)で、左に色の宝石(13,42)と
+            -- 「攻撃」などの見出し(40,40)、中央寄りにカード 3 枠がある(monstercardslot.xml)。
+            -- 見出しの下の空きへ置く。箱の子にしておくと、強化・合成などでカード欄が隠れたときに一緒に隠れる。
+            local group = g.monster_card_changer_color_groups[color_name]
+            local gbox = GET_CHILD_RECURSIVELY(monstercardslot, group .. "cardGbox")
+            if gbox then
+                parent = gbox
+                x, y = 10, 68
+            end
+            -- 旧い位置(窓の直下)に残っているものは消す
+            if GET_CHILD(monstercardslot, color_name) then
+                monstercardslot:RemoveChild(color_name)
+            end
+        end
+        local checkbox = parent:CreateOrGetControl('checkbox', color_name, x, y, 25, 25)
         AUTO_CAST(checkbox)
         checkbox:SetEventScript(ui.LBUTTONUP, "Monster_card_changer_color_save")
         checkbox:SetEventScriptArgString(ui.LBUTTONUP, color_name)
@@ -542,9 +850,12 @@ function Monster_card_changer_preset_open(monster_card_changer)
     -- (実機で 2 回とも「画面を開いてから最初の 1 回」だけ失敗していた)。
     RequestCardPreset(g.monster_card_changer_scratch_page)
     -- 窓は monstercardpreset_open の側で同期に開くようにしたので、待つ理由は無い。
-    -- 上の RequestCardPreset の応答で素が作業用プリセットの中身を描くが、
-    -- Monster_card_changer_CARD_PRESET_LOAD がその直後に描き直す。
+    -- 新しい素の CARD_PRESET_LOAD は monstercardslot(のプリセットタブ)しか描かないので、
+    -- 上の RequestCardPreset の応答で MCC の窓の中身が上書きされることはもう無い。
     monster_card_changer:RunUpdateScript("Monster_card_changer_preset_card_set", 0.1)
+    -- カード帳は開いた後 0.1 秒刻みで自分の位置を決める(MONSTERCARDSLOT_F1_POSITION)ので、
+    -- 決まってから MCC の窓をその隣へ動かす
+    monster_card_changer:RunUpdateScript("Monster_card_changer_place_preset_frame", 0.3)
     return 0
 end
 
@@ -574,7 +885,7 @@ function Monster_card_changer_preset_card_set(monster_card_changer)
         Monster_card_changer_mark_ready()
         return 0
     end
-    CARD_PRESET_CLEAR_SLOT(monstercardpreset)
+    Monster_card_changer_clear_preset_view(monstercardpreset)
     local page = Monster_card_changer_current_page()
     local preset = g.monster_card_changer_settings.presets[page + 1]
     if preset and preset.slots then
@@ -587,7 +898,7 @@ function Monster_card_changer_preset_card_set(monster_card_changer)
                 if card_lv == 0 then
                     card_lv = tonumber(slot_data.card_lv) or 1
                 end
-                _CARD_PRESET_SLOT_EQUIP(i, card_id, card_lv, card_exp)
+                Monster_card_changer_render_preset_slot(monstercardpreset, i, card_id, card_lv, card_exp)
             end
         end
     end
@@ -617,7 +928,7 @@ function Monster_card_changer_save_preset()
         return
     end
     local monstercardpreset = ui.GetFrame("monstercardpreset")
-    CARD_PRESET_CLEAR_SLOT(monstercardpreset)
+    Monster_card_changer_clear_preset_view(monstercardpreset)
     local slots_settings = preset.slots
     for i = 1, g.monster_card_changer_slot_count do
         local card_id, card_lv, card_exp = GETMYCARD_INFO(i - 1)
@@ -631,7 +942,7 @@ function Monster_card_changer_save_preset()
             slots_settings[i].card_lv = level
         end
         if card_id ~= 0 then
-            _CARD_PRESET_SLOT_EQUIP(i, card_id, level, card_exp)
+            Monster_card_changer_render_preset_slot(monstercardpreset, i, card_id, level, card_exp)
         end
     end
     g.vlog("[MCC] SAVE: プリセット %d へ保存", page + 1)
@@ -800,13 +1111,13 @@ function Monster_card_changer_confirm_preset(monster_card_changer)
         return 0
     end
     Monster_card_changer_alive()
-    -- 利用者が閉じたなら閉じたままにする。RequestCardPreset の応答を受けた素の
-    -- CARD_PRESET_LOAD が無条件に ui.OpenFrame を呼ぶので、ここで畳み直さないと
-    -- 「閉じたのに開き直る」が別経路で残る
+    -- 利用者が閉じたなら閉じたままにする。旧い素の CARD_PRESET_LOAD は RequestCardPreset の
+    -- 応答のたびに無条件で ui.OpenFrame を呼んでいたので、ここで畳み直していた。
+    -- 新しい素は開き直さないが、残しても害は無いので保険として残す
     if g.monster_card_changer_closed_by_user then
         local monstercardpreset = ui.GetFrame("monstercardpreset")
         if monstercardpreset and monstercardpreset:IsVisible() == 1 then
-            MONSTERCARDPRESET_FRAME_CLOSE()
+            Monster_card_changer_close_preset()
         end
     end
     if Monster_card_changer_preset_matches(pending.list) then
@@ -947,7 +1258,7 @@ function Monster_card_changer_set_controls_enable(enable)
     local monstercardslot = ui.GetFrame("monstercardslot")
     if monstercardslot then
         for _, color in ipairs(g.monster_card_changer_colors) do
-            local checkbox = GET_CHILD(monstercardslot, color)
+            local checkbox = Monster_card_changer_find_checkbox(monstercardslot, color)
             if checkbox then
                 AUTO_CAST(checkbox)
                 checkbox:SetEnable(enable)
@@ -1022,7 +1333,7 @@ function Monster_card_changer_remove_deposit(monster_card_changer)
     local inventory = ui.GetFrame("inventory")
     local inventype_Tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
     if inventype_Tab then
-        inventype_Tab:SelectTab(4)
+        g.inv_select_category_tab(inventype_Tab, 4)
     end
     g.monster_card_changer_deadline = imcTime.GetAppTime() + 10.0
     -- レベルを見ない照合を許すのは、外したカードが戻る猶予を置いてから
@@ -1168,7 +1479,7 @@ function Monster_card_changer_take_from_warehouse(monster_card_changer, accountw
     local inventory = ui.GetFrame("inventory")
     local inventype_Tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
     if inventype_Tab then
-        inventype_Tab:SelectTab(4)
+        g.inv_select_category_tab(inventype_Tab, 4)
     end
     -- 手元にあるぶんを先に押さえる。
     -- こちらは倉庫の中身が動かないので、レベルを見ない照合も最初から許す。
@@ -1396,9 +1707,9 @@ function Monster_card_changer_end_of_operation(monster_card_changer)
         monster_card_changer:RunUpdateScript("Monster_card_changer_preset_card_set", 1.0)
     end
     if not settings or settings.auto_close == 1 then
-        monster_card_changer:RunUpdateScript("MONSTERCARDPRESET_FRAME_CLOSE",
+        monster_card_changer:RunUpdateScript("Monster_card_changer_close_preset",
             g.monster_card_changer_close_delay)
-        monster_card_changer:RunUpdateScript("MONSTERCARDSLOT_CLOSE",
+        monster_card_changer:RunUpdateScript("Monster_card_changer_close_cardslot",
             g.monster_card_changer_close_delay)
     end
 end

@@ -1,7 +1,31 @@
 -- EP13ショップを街で開ける
+--
+-- 右クリックを借りるボタンは、インベントリの「コンテンツポイント」ボタン。
+-- 2026-12-25 のパッチでインベントリが作り直され、旧来の inventory_accpropinv(アイコン)は
+-- 下部の invCurrencyButton(「ポイント一覧」。左クリックでポップオーバー、右クリックは素で未使用)になった。
+-- 新旧どちらのクライアントでも動くよう新しい名前から探す。
+-- **見つからないときに落とさないこと。** これは Mini_addons_GAME_START_3SEC の先頭で呼ばれるので、
+-- ここで nil を触ると後ろに続く mini_addons の初期化(フックの掛け込み)が丸ごと走らなくなる(実機で発生)。
 function Mini_addons_REPUTATION_SHOP_OPEN()
+    -- ファイル直下に local を置かない(バンドルのメインチャンクの local は 200 個まで)
+    local REPUTATION_SHOP_ANCHORS = {"invCurrencyButton", "inventory_accpropinv"}
     local inventory = ui.GetFrame("inventory")
-    local inventory_accpropinv = GET_CHILD_RECURSIVELY(inventory, "inventory_accpropinv")
+    if not inventory then
+        return
+    end
+    local inventory_accpropinv
+    for _, name in ipairs(REPUTATION_SHOP_ANCHORS) do
+        inventory_accpropinv = GET_CHILD_RECURSIVELY(inventory, name)
+        if inventory_accpropinv then
+            break
+        end
+    end
+    if not inventory_accpropinv then
+        -- mini_addons の g には vlog が無い(core_g のもの)。ここで落とすと上の注意書きの事態になる
+        core_g.vlog("{#FF6347}reputation_shop: インベントリにポイントのボタン(%s)が無いので右クリックを付けない{/}",
+            table.concat(REPUTATION_SHOP_ANCHORS, " / "))
+        return
+    end
     AUTO_CAST(inventory_accpropinv)
     if g.get_map_type() == "City" then
         inventory_accpropinv:SetEventScript(ui.RBUTTONUP, "Mini_addons_REPUTATION_SHOP_OPEN_context")

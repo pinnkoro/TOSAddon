@@ -114,7 +114,14 @@ end
 g.AWH_FAVORITE_SLOTSET = "sset_awh_favorites"
 -- お気に入りだけを出すタブの番号。**0 は使えない**(「まだ何も選んでいない」の印に
 -- 使われていて、Another_warehouse_tab_change がタブ 1 へ落とす)。
-g.AWH_FAVORITE_TAB = 11
+-- **タグのタブ(1 〜 12)と重ねないこと。** 以前は 11 だったが、2026-12-25 の刷新でタブを
+-- タグ方式(Another_warehouse_tab_keys)へ移して 12 個になり、11 番が「生活」と重なった。
+g.AWH_FAVORITE_TAB = 100
+-- タブの列の幅と一覧の幅。タブが絵から文字ボタンになり、「成長材料」などの 4 文字が入る幅が
+-- 要るので、タブの列を 40 → 62 へ広げ、そのぶん一覧の枠を詰めた(窓の幅 670 は倉庫に合わせた固定値)。
+-- 一覧の中身はスロット 10 列(54 * 10)+ 木の字下げ 15 + 左 5 = 560 なので、570 で収まる。
+g.AWH_TAB_WIDTH = 62
+g.AWH_TREE_WIDTH = 570
 
 -- `etc` の入れ物。**添字を引く前に必ずここを通すこと。**
 -- 移行してきた設定ファイルには `etc` が無いことがあり(読み込みは作らない)、
@@ -433,8 +440,6 @@ function another_warehouse_on_init()
     if _G[old_func] then
         return
     end
-    g.setup_hook_and_event(g.addon, 'ACCOUNT_WAREHOUSE_UPDATE_VIS_LOG',
-        "Another_warehouse_ACCOUNT_WAREHOUSE_UPDATE_VIS_LOG", true)
     g.setup_hook_and_event(g.addon, 'ACCOUNTWAREHOUSE_CLOSE', "Another_warehouse_ACCOUNTWAREHOUSE_CLOSE", true)
     g.register_msg("OPEN_DLG_ACCOUNTWAREHOUSE", "Another_warehouse_OPEN_DLG_ACCOUNTWAREHOUSE")
     if g.settings.another_warehouse.use == 0 then
@@ -472,7 +477,13 @@ function Another_warehouse_on_msg(frame, msg, str, num)
         return
     end
     local awh = ui.GetFrame(addon_name_lower .. "awh")
-    local gb = GET_CHILD(awh, "gb")
+    -- 倉庫を閉じた直後(AWH の窓は Destroy 済み)にも、搬入の結果の通知は遅れて届く。
+    -- 窓が無ければ描き直す先も無いので何もしない(以前はここで落ちていた)
+    local gb = awh and GET_CHILD(awh, "gb")
+    if not gb then
+        g.vlog("another_warehouse: 窓が無いので %s を見送った", tostring(msg))
+        return
+    end
     AUTO_CAST(gb)
     local cur_pos = gb:GetScrollCurPos()
     awh:SetUserValue("SCROLL_POS", cur_pos)
@@ -526,29 +537,12 @@ function Another_warehouse_remove_recurse_guid(awh, guid)
     end
 end
 
-function Another_warehouse_ACCOUNT_WAREHOUSE_UPDATE_VIS_LOG(my_frame, my_msg)
-    if g.settings.another_warehouse.use == 0 then
-        Another_warehouse_frame_close()
-        return
-    end
-    local accountwarehouse = ui.GetFrame("accountwarehouse")
-    local visgBox = GET_CHILD_RECURSIVELY(accountwarehouse, 'visgBox')
-    local cnt = session.AccountWarehouse.GetCount()
-    for i = cnt - 1, 0, -1 do
-        local log = session.AccountWarehouse.GetByIndex(i)
-        local ctrl_set = GET_CHILD(visgBox, "CTRLSET_" .. i)
-        local inputVis = ctrl_set:GetChild('inputVis')
-        inputVis:ShowWindow(0)
-        local new_input = ctrl_set:CreateOrGetControl("richtext", " new_input", 220, i, 50, 24)
-        AUTO_CAST(new_input)
-        new_input:SetGravity(ui.RIGHT, ui.CENTER_VERT)
-        new_input:SetMargin(0, 0, 330, 0)
-        new_input:SetTextAlign("right", "center")
-        if not string.find(inputVis:GetText(), "ZZZZZ") then
-            new_input:SetText(inputVis:GetText())
-        end
-    end
-end
+-- 入出金の履歴(visgBox)の表示直しは 2026-12-25 の刷新でやめた。
+-- 以前は素の AccountVisLog(ui.ipf/uixml/controlset.xml)の inputVis が margin 100 / 幅 120 /
+-- 既定値 "ZZZZZ…" で桁がずれていたので、inputVis を隠して自前の文字(" new_input")を重ねていた。
+-- 刷新後の AccountVisLog は inputVis が margin 150 / 幅 140 / 茶色の字 / 既定値 "0" に作り直され、
+-- 直す必要が無くなった。重ねたままだと、明るくなった背景に色指定なしの字を重ねるうえ、
+-- 既定値の判定("ZZZZZ" を含むか)が効かなくなって**出金の行の入金欄に "0" を出す**。
 
 function Another_warehouse_ACCOUNTWAREHOUSE_CLOSE()
     local inventory = ui.GetFrame("inventory")
@@ -591,9 +585,14 @@ function Another_warehouse_frame_close(parent, ctrl)
     slotgbox:ShowWindow(1)
     local richtext_3 = GET_CHILD_RECURSIVELY(accountwarehouse, "richtext_3")
     richtext_3:ShowWindow(1)
+    local t_useprice = GET_CHILD_RECURSIVELY(accountwarehouse, "t_useprice")
+    if t_useprice then
+        t_useprice:ShowWindow(1)
+    end
     local DepositSkin = accountwarehouse:GetChildRecursively("DepositSkin")
     AUTO_CAST(DepositSkin)
-    DepositSkin:Resize(DepositSkin:GetWidth(), 35)
+    -- 高さは決め打ち(以前は 35)ではなく、広げる前の高さへ戻す。
+    Another_warehouse_money_input_restore(accountwarehouse)
     local buttons = {"cancel", "m1", "m5", "m10", "m50", "m100", "allout", "allin"}
     for _, name in ipairs(buttons) do
         DepositSkin:RemoveChild(name)
@@ -637,6 +636,12 @@ function Another_warehouse_OPEN_DLG_ACCOUNTWAREHOUSE()
     slotgbox:ShowWindow(0)
     local richtext_3 = GET_CHILD_RECURSIVELY(accountwarehouse, "richtext_3")
     richtext_3:ShowWindow(0)
+    -- 2026-12-25 の倉庫の窓は、スロット欄の下に説明文(t_useprice「取引可能なアイテムを保管できます…」)を
+    -- 直接置くようになった。消さないと AWH のタブの隙間から透けて見える
+    local t_useprice = GET_CHILD_RECURSIVELY(accountwarehouse, "t_useprice")
+    if t_useprice then
+        t_useprice:ShowWindow(0)
+    end
     local gbox = GET_CHILD_RECURSIVELY(accountwarehouse, "gbox")
     gbox:RemoveChild("awh_search_edit")
     local search_edit = gbox:CreateOrGetControl("edit", "awh_search_edit", 0, 0, 295, 35)
@@ -728,10 +733,58 @@ function Another_warehouse_OPEN_DLG_ACCOUNTWAREHOUSE()
     Another_warehouse_money_input_btn(accountwarehouse)
 end
 
+-- 入出金の早押しボタン(C / 1M … / ALL)の置き方。
+--
+-- **2026-12-25 の刷新で、倉庫の下の帯(logBox)が詰めて作り直された。** 以前は DepositSkin を
+-- 高さ 45 にして、その下端へ 50px のボタンを右から 8 個並べていたが、新しい DepositSkin は
+-- 幅 398 / 高さ 34 で 8 * 50 = 400 が入らず、すぐ下に履歴の枠(detailgBox)が詰まっているので
+-- 高さを足すと重なる。
+--
+-- IMC が本家 Nexus Addons v1.1.6 向けに入れた互換処理(ui.ipf/uiscp/addon_compatibility.lua の
+-- nexus116Warehouse)と同じやり方にする: logBox と DepositSkin を**ボタン 1 行ぶん高くし**、
+-- ボタンを DepositSkin の元の高さの下へ**等幅で横 1 列**に並べる(右から cancel, m1, …, allin)。
+-- logBox は layout_gravity="center bottom" なので上へ伸び、下端に付いた detailgBox はそのまま。
+-- **元の高さは logBox に控えておき、閉じるときに戻す**(Another_warehouse_money_input_restore)。
+-- 控えが既にあれば控えを使う(開き直すたびに 1 行ずつ伸びていかないように)。
+g.AWH_LOG_HEIGHT_KEY = "AWH_LOG_ORIGINAL_HEIGHT"
+g.AWH_MONEY_ROW_HEIGHT = 25
+
+function Another_warehouse_money_input_restore(accountwarehouse)
+    if not accountwarehouse then
+        return
+    end
+    local log_box = GET_CHILD_RECURSIVELY(accountwarehouse, "logBox")
+    local DepositSkin = accountwarehouse:GetChildRecursively("DepositSkin")
+    if log_box then
+        local height = log_box:GetUserIValue(g.AWH_LOG_HEIGHT_KEY)
+        if height > 0 then
+            log_box:Resize(log_box:GetWidth(), height)
+            log_box:SetUserValue(g.AWH_LOG_HEIGHT_KEY, 0)
+        end
+    end
+    if DepositSkin then
+        AUTO_CAST(DepositSkin)
+        DepositSkin:Resize(DepositSkin:GetWidth(), DepositSkin:GetOriginalHeight())
+    end
+end
+
 function Another_warehouse_money_input_btn(accountwarehouse)
     local DepositSkin = accountwarehouse:GetChildRecursively("DepositSkin")
     AUTO_CAST(DepositSkin)
-    DepositSkin:Resize(DepositSkin:GetWidth(), 45)
+    local log_box = GET_CHILD_RECURSIVELY(accountwarehouse, "logBox")
+    local row_h = g.AWH_MONEY_ROW_HEIGHT
+    local top = DepositSkin:GetOriginalHeight()
+    if log_box then
+        local height = log_box:GetUserIValue(g.AWH_LOG_HEIGHT_KEY)
+        if height <= 0 then
+            height = log_box:GetHeight()
+            log_box:SetUserValue(g.AWH_LOG_HEIGHT_KEY, height)
+        end
+        log_box:Resize(log_box:GetWidth(), height + row_h)
+    else
+        g.vlog("{#FF6347}another_warehouse: 倉庫の logBox が見つからないので入出金ボタンの帯を広げられません{/}")
+    end
+    DepositSkin:Resize(DepositSkin:GetWidth(), top + row_h)
     local moneyInput = accountwarehouse:GetChildRecursively("moneyInput")
     AUTO_CAST(moneyInput)
     moneyInput:SetText("0")
@@ -769,11 +822,14 @@ function Another_warehouse_money_input_btn(accountwarehouse)
         val = nil
     }}
     local text_style = "{@st66b}{s12}"
+    local btn_w = math.floor(DepositSkin:GetWidth() / #buttons)
+    local left = math.floor((DepositSkin:GetWidth() - btn_w * #buttons) / 2)
     for i, data in ipairs(buttons) do
-        local x_offset = i * 50
-        local btn = DepositSkin:CreateOrGetControl("button", data.name, DepositSkin:GetWidth() - x_offset,
-            DepositSkin:GetHeight() - 23, 50, 25)
+        local btn = DepositSkin:CreateOrGetControl("button", data.name, 0, 0, btn_w, row_h)
         AUTO_CAST(btn)
+        -- CreateOrGetControl は既にあるものの位置と大きさを変えないので、毎回置き直す。
+        btn:Resize(btn_w, row_h)
+        btn:SetOffset(left + (#buttons - i) * btn_w, top)
         btn:SetText(text_style .. data.text)
         btn:SetSkinName("test_pvp_btn")
         btn:SetEventScript(ui.LBUTTONUP, "Another_warehouse_money_input_lbtn")
@@ -850,18 +906,126 @@ function Another_warehouse_frame_over_lap()
     awh:EnableHittestFrame(1)
     awh:SetLayerLevel(97)
     awh:RemoveAllChild()
-    local gb = awh:CreateOrGetControl("groupbox", "gb", 45, 0, 0, 0)
+    local gb_x = g.AWH_TAB_WIDTH + 10
+    local gb = awh:CreateOrGetControl("groupbox", "gb", gb_x, 0, 0, 0)
     AUTO_CAST(gb)
     gb:EnableScrollBar(1)
     gb:SetSkinName("test_frame_midle")
     awh:Resize(670, 570)
-    gb:Resize(613, 560)
+    gb:Resize(658 - gb_x, 560)
     awh:ShowWindow(1)
     local inventory = ui.GetFrame("inventory")
     INVENTORY_SET_CUSTOM_RBTNDOWN("Another_warehouse_inv_rbtn")
     SET_INV_LBTN_FUNC(inventory, "Another_warehouse_inv_lbtn")
     Another_warehouse_tab_change(awh, gb, "", 0)
     Another_warehouse_auto_func_start(awh)
+end
+
+-- ── 分類(2026-12-25 の UI 刷新でタグ方式へ移った) ─────────────────────
+-- 以前は inven_baseid の木(TreeGroup / TreeSSetTitle / MergedTreeTitle)で一覧を組んでいたが、
+-- 刷新で **品物 → inven_baseid を引く手段が無くなった**(素の INV_GET_INVEN_BASEIDCLS_BY_ITEMGUID /
+-- GET_INVENTORY_TREEGROUP が lib_inventory.lua から消え、その中で使っていたネイティブの
+-- GetInvenBaseID も exe から消えた)。呼ぶと nil 呼び出しで落ち、倉庫の一覧が空になっていた。
+--
+-- 新しい素のインベントリ(addon.ipf/inventory/inventory.lua)は、品物の分類を
+-- shared.ipf/script/inventory_item_tags.lua の INV_GET_ITEM_TAG(itemCls) → (タグ, 小分類) で決め、
+-- タグごとのフィルタ(INV_QUICK_FILTERS)と小分類(INV_FILTER_DETAILS)で絞っている。こちらも同じ形にする:
+--   * タブ = タグ(「すべて」+ INV_GET_ITEM_TAGS() から 'Quest' を除いたもの)
+--   * 一覧の大見出し = タグ、小見出し = 小分類
+--   * 見出しの名前 = 素のインベントリの userconfig `INV_FILTER_LABEL_<キー>`(inventory.xml)
+-- 'Quest' を外すのは、以前も TreeGroup が Quest のものを出していなかったため(倉庫へ入らない)。
+
+-- 小分類の並び。**素の inventory.lua の INV_FILTER_DETAILS と同じ順**(あちらはファイル内の
+-- local なので参照できない)。素が小分類を足したら、ここに無いものは末尾へ回る(消えはしない)。
+g.AWH_TAG_DETAILS = {
+    Equip = {"Weapon", "Armor", "Accessory", "Special"},
+    Gem = {"Skill", "Color", "Relic", "Aether"},
+    Card = {"Standard", "Legend", "Goddess"},
+    Look = {"Costume", "Head", "Toy"},
+    Growth = {"Icor", "Reinforce", "Gem", "Card", "Core", "Other"},
+    Consume = {"Combat", "Scroll", "Box", "Book", "Token", "Multiplier", "Other"},
+    Craft = {"Recipe", "Material"},
+    Life = {"Pharmacy", "Fishing", "Housing", "Collection"},
+    Archeology = {"Artifact", "Material", "Management", "Portal"}
+}
+-- どのタグにも当たらない品物の置き場。**黙って捨てない**(倉庫から出せなくなる)。
+-- 「すべて」のタブの末尾にだけ出す。名前は素の INV_FILTER_LABEL_Other(「その他」)。
+g.AWH_OTHER_GROUP = "Other"
+
+-- タブの並び。1 番は「すべて」。素の INV_GET_ITEM_TAGS() が無い(刷新前の)クライアントでは
+-- タグで分けられないので「すべて」だけにする。
+function Another_warehouse_tab_keys()
+    if g.awh_tab_keys then
+        return g.awh_tab_keys
+    end
+    local keys = {"All"}
+    if type(INV_GET_ITEM_TAGS) == "function" then
+        for _, tag in ipairs(INV_GET_ITEM_TAGS()) do
+            if tag ~= "Quest" then
+                table.insert(keys, tag)
+            end
+        end
+    end
+    g.awh_tab_keys = keys
+    g.vlog("another_warehouse: タブ %d 個 (%s)", #keys, table.concat(keys, ","))
+    return keys
+end
+
+-- 見出しの名前。素のインベントリと同じ辞書を使う(inventory.xml の INV_FILTER_LABEL_<キー>)。
+-- 引けなければキーをそのまま出す(空の見出しにしない)。
+function Another_warehouse_tag_label(key)
+    if key == nil then
+        return ""
+    end
+    local inventory = ui.GetFrame("inventory")
+    local label = inventory and inventory:GetUserConfig("INV_FILTER_LABEL_" .. key) or nil
+    if label == nil or label == "" or label == "None" then
+        return key
+    end
+    return dic.getTranslatedStr(label)
+end
+
+-- 品物 → (タグ, 小分類)。一覧に出さないもの(シルバー・クエスト品)は nil。
+-- タグが付かないものは g.AWH_OTHER_GROUP へ寄せる。
+function Another_warehouse_classify(item_cls)
+    if item_cls == nil then
+        return nil
+    end
+    if item_cls.ClassName == MONEY_NAME or TryGetProp(item_cls, "GroupName", "None") == "Money" then
+        return nil
+    end
+    if type(INV_GET_ITEM_TAG) ~= "function" then
+        if not g.awh_no_tag_warned then
+            g.awh_no_tag_warned = true
+            g.vlog("{#FF6347}another_warehouse: INV_GET_ITEM_TAG が無いので分類せずに並べます{/}")
+        end
+        return g.AWH_OTHER_GROUP, nil
+    end
+    local tag, detail = INV_GET_ITEM_TAG(item_cls)
+    if tag == "Quest" then
+        return nil
+    end
+    if tag == nil then
+        return g.AWH_OTHER_GROUP, nil
+    end
+    return tag, detail
+end
+
+-- 小分類が何番目か(見つからなければ末尾)。
+function Another_warehouse_detail_order(tag, detail)
+    local list = g.AWH_TAG_DETAILS[tag] or {}
+    for i, known in ipairs(list) do
+        if known == detail then
+            return i
+        end
+    end
+    return #list + 1
+end
+
+-- 小分類ごとのスロットセットの名前。**タグを必ず含めること**(Craft と Archeology の両方に
+-- 'Material' があり、Growth の 'Gem' / 'Card' はタグ名とも重なる)。
+function Another_warehouse_slotset_name(tag, detail)
+    return "sset_" .. tag .. "_" .. (detail or "None")
 end
 
 function Another_warehouse_tab_change(awh, ctrl, search_text, index)
@@ -877,45 +1041,31 @@ function Another_warehouse_tab_change(awh, ctrl, search_text, index)
         search_edit:SetText("")
         g.search_clear_sync(search_edit)
     end
-    local tab_tbl = {"inventory_main", "inventory_equip", "inventory_supplies", "inventory_recipe", "inventory_card",
-                     "inventory_material", "inventory_gem", "inventory_premium", "inventory_housing", "alchemy_item_tab"}
-    -- **お気に入りのタブは一番上。** 素のタブの絵に星は無いので、絵ではなくボタンで作る。
-    -- 番号は AWH_FAVORITE_TAB(= 11)。0 は「まだ何も選んでいない」の印に使われているので
-    -- 空けておくこと(下の `index == 0` の分岐)。
+    if index == 0 then
+        -- 0 は「まだ何も選んでいない」の印。「すべて」(1 番)へ落とす。
+        index = 1
+    end
+    awh:SetUserValue("TAB_INDEX", index)
+    -- **タブは旧来のインベントリのタブ絵。** 分類はタグ方式(素のフィルタと同じ)で、絵とは 1 対 1 に
+    -- 対応しないので、タグごとに近い絵を当てている(core の g.INV_TAG_ICONS。2026-12-25 の刷新直後は
+    -- 素のフィルタと同じ文字ボタンにしていたが、旧来の見た目に戻してほしいという要望で絵に戻した)。
     --
-    -- **送りは 55 → 50 に詰めてある。** タブが 10 個から 11 個に増えたが、この枠の
-    -- 高さ(560)は倉庫の窓に合わせた固定値で伸ばせないため、11 段で収まる送りにした
-    -- (10 * 50 + 55 = 555)。既存のタブは少しずつ上へ寄る。
-    local tab_step = 50
-    local fav_tab = awh:CreateOrGetControl("button", "tab_awh_favorite", 5, 0, 40, 45)
-    AUTO_CAST(fav_tab)
-    fav_tab:SetClickSound("inven_arrange")
-    fav_tab:SetText(index == g.AWH_FAVORITE_TAB and "{ol}{s20}{#FFD900}★" or "{ol}{s20}{#888888}★")
-    fav_tab:SetSkinName(index == g.AWH_FAVORITE_TAB and "test_red_button" or "test_gray_button")
-    fav_tab:SetTextTooltip(g.lang == "Japanese" and "{ol}お気に入りだけ表示" or "{ol}Show favorites only")
+    -- お気に入りのタブは一番上(番号は g.AWH_FAVORITE_TAB)。タグのタブは 1 番から。
+    -- 枠の高さ(560)は倉庫の窓に合わせた固定値なので、13 段(お気に入り + 12)が収まる送りにする。
+    local tab_step = 43
+    local tab_w = g.AWH_TAB_WIDTH
+    -- 絵は 40x55 で送りは 43 なので、下の 12 ずつが次のタブの下に重なる(重なるのは絵の下の余白)。
+    -- 名前はツールチップで出す。部品の名前は文字のボタン(tab_*)と分ける(型の違う同名の部品を作らない)。
+    local x = 5 + math.floor((tab_w - g.INV_TAG_ICON_W) / 2)
+    local fav_tab = g.inv_tag_icon_tab(awh, "itab_awh_favorite", x, 0, "Favorite", index == g.AWH_FAVORITE_TAB,
+        g.lang == "Japanese" and "お気に入りだけ表示" or "Show favorites only")
     fav_tab:SetEventScript(ui.LBUTTONDOWN, "Another_warehouse_tab_change")
     fav_tab:SetEventScriptArgNumber(ui.LBUTTONDOWN, g.AWH_FAVORITE_TAB)
-    if index == g.AWH_FAVORITE_TAB then
-        awh:SetUserValue("TAB_INDEX", index)
-    end
-    for i, image in ipairs(tab_tbl) do
-        local tab = awh:CreateOrGetControl("picture", "tab" .. image, 5, i * tab_step, 40, 55)
-        AUTO_CAST(tab)
-        tab:SetClickSound("inven_arrange")
+    for i, key in ipairs(Another_warehouse_tab_keys()) do
+        local tab = g.inv_tag_icon_tab(awh, "itab_" .. key, x, i * tab_step, key, i == index,
+            Another_warehouse_tag_label(key))
         tab:SetEventScript(ui.LBUTTONDOWN, "Another_warehouse_tab_change")
         tab:SetEventScriptArgNumber(ui.LBUTTONDOWN, i)
-        if i == index then
-            tab:SetImage(image .. "_clicked")
-            awh:SetUserValue("TAB_INDEX", index)
-        else
-            tab:SetImage(image)
-        end
-        tab:SetEnableStretch(1)
-    end
-    if index == 0 then
-        local tab = GET_CHILD(awh, "tab" .. tab_tbl[1])
-        tab:SetImage(tab_tbl[1] .. "_clicked")
-        awh:SetUserValue("TAB_INDEX", 1)
     end
     local gb = GET_CHILD(awh, "gb")
     AUTO_CAST(gb)
@@ -933,90 +1083,78 @@ function Another_warehouse_frame_update(awh, gb, search_text, index)
     tree:SetFitToChild(true, 20) -- 下の余白
     tree:SetFontName("white_20_ol")
     tree:SetTabWidth("15")
-    tree:Resize(600, 0)
+    tree:Resize(g.AWH_TREE_WIDTH, 0)
     local item_list = session.GetEtcItemList(IT_ACCOUNT_WAREHOUSE)
     local sorted_guid_list = item_list:GetSortedGuidList()
-    local warehouse_item_list = {}
-    local group_counts = {}
-    local slotset_counts = {}
-    local tab_filter_map = {nil, {
-        ["EquipGroup"] = true
-    }, {
-        ["NonEquipGroup"] = true,
-        ["Cube"] = true
-    }, {
-        ["Recipe"] = true
-    }, {
-        ["Card"] = true
-    }, {
-        ["Material"] = true
-    }, {
-        ["Gem"] = true
-    }, {
-        ["Premium"] = true
-    }, {
-        ["Housing"] = true
-    }, {
-        ["Ancient"] = true,
-        ["HiiddenAbility"] = true
-    }}
-    local current_filter = tab_filter_map[index]
+    local tab_keys = Another_warehouse_tab_keys()
+    if index == 0 then
+        index = 1
+    end
+    -- 絞り込むタグ。nil = 全部(「すべて」のタブ)。
+    local current_tag = nil
+    if index ~= g.AWH_FAVORITE_TAB and index > 1 then
+        current_tag = tab_keys[index]
+    end
     -- お気に入り。**一覧を 1 回舐める間に使い回す**(1 件ごとに作り直すと、
     -- 倉庫の中身が多い人ほど遅くなる)。
     local fav_index = Another_warehouse_favorite_index()
     local fav_only = (index == g.AWH_FAVORITE_TAB)
     -- お気に入りの帯を出すのは「すべて」のタブと、お気に入りのタブだけ。
     -- 種類ごとのタブにも出すと、そのタブに関係ないものが先頭に並ぶことになる。
-    local show_fav_group = fav_only or index == 1 or index == 0
+    local show_fav_group = fav_only or index == 1
     local fav_items = {}
+    -- 見えるもの: { item, cls, tag, detail }
+    local entries = {}
+    local group_counts = {}
+    local slotset_counts = {}
+    local total_seen = 0
     for i = 0, sorted_guid_list:Count() - 1 do
         local warehouse_item = item_list:GetItemByGuid(sorted_guid_list:Get(i))
         if warehouse_item then
             local item_cls = GetIES(warehouse_item:GetObject())
-            local baseid_cls = INV_GET_INVEN_BASEIDCLS_BY_ITEMGUID(warehouse_item:GetIESID())
-            if baseid_cls then
-                local type_str = GET_INVENTORY_TREEGROUP(baseid_cls)
-                if type_str ~= 'Quest' and baseid_cls.ClassName ~= 'Unused' then
-                    local make_slot = Another_warehouse_check_search_and_filter(warehouse_item, item_cls, search_text)
-                    if make_slot and warehouse_item.count > 0 then
-                        local group_name = baseid_cls.TreeGroup
-                        local fav_rank = fav_index[item_cls.ClassID]
-                        if show_fav_group and fav_rank then
-                            table.insert(fav_items, {
-                                item = warehouse_item,
-                                rank = fav_rank
-                            })
-                        end
-                        -- お気に入りのタブでは、お気に入り以外は 1 件も出さない。
-                        local is_visible = not fav_only and
-                                               ((current_filter == nil) or (current_filter[group_name] == true))
-                        if is_visible then
-                            table.insert(warehouse_item_list, warehouse_item)
-                            local group_name = baseid_cls.TreeGroup
-                            group_counts[group_name] = (group_counts[group_name] or 0) + 1
-                            local className = baseid_cls.ClassName
-                            if baseid_cls.MergedTreeTitle ~= "NO" then
-                                className = baseid_cls.MergedTreeTitle
-                            end
-                            local slotset_name = 'sset_' .. className
-                            slotset_counts[slotset_name] = (slotset_counts[slotset_name] or 0) + 1
-                        end
+            local tag, detail = Another_warehouse_classify(item_cls)
+            if tag then
+                total_seen = total_seen + 1
+                local make_slot = Another_warehouse_check_search_and_filter(warehouse_item, item_cls, search_text)
+                if make_slot and warehouse_item.count > 0 then
+                    local fav_rank = fav_index[item_cls.ClassID]
+                    if show_fav_group and fav_rank then
+                        table.insert(fav_items, {
+                            item = warehouse_item,
+                            rank = fav_rank,
+                            tag = tag,
+                            detail = detail
+                        })
+                    end
+                    -- お気に入りのタブでは、お気に入り以外は 1 件も出さない。
+                    -- 「その他」は「すべて」のタブにだけ出す(どのタグのタブにも当たらない)。
+                    local is_visible = not fav_only and (current_tag == nil or current_tag == tag)
+                    if is_visible then
+                        table.insert(entries, {
+                            item = warehouse_item,
+                            cls = item_cls,
+                            tag = tag,
+                            detail = detail
+                        })
+                        group_counts[tag] = (group_counts[tag] or 0) + 1
+                        local sset = Another_warehouse_slotset_name(tag, detail)
+                        slotset_counts[sset] = (slotset_counts[sset] or 0) + 1
                     end
                 end
             end
         end
     end
-    --[[local fix_sort_addon = _G["ADDONS"]["weizlogy"]["fixinventorysort"]
-
-    if fix_sort_addon and type(fix_sort_addon) == "function" then
-        local sort_worker = fix_sort_addon()
-        if sort_worker and type(sort_worker.Sort) == "function" then
-            warehouse_item_list = sort_worker:Sort(warehouse_item_list, false)
-        end
-    else]]
-    table.sort(warehouse_item_list, Another_warehouse_INVENTORY_SORT_BY_NAME)
-    local created_groups = {}
-    local created_slotsets = {}
+    -- 判断材料: 一覧が空に見えるとき、品物が分類で落ちたのか、そもそも 0 件なのかを分けるため。
+    -- 一覧の作り直しは出し入れのたびに走るので、件数が変わったときだけ出す。
+    local log_key = string.format("%d/%d/%d/%d", index, sorted_guid_list:Count(), total_seen, #entries)
+    if awh:GetUserValue("AWH_LAST_LOG") ~= log_key then
+        awh:SetUserValue("AWH_LAST_LOG", log_key)
+        g.vlog("another_warehouse: 一覧 tab=%d tag=%s 倉庫=%d 件 分類済=%d 表示=%d お気に入り=%d", index,
+            tostring(current_tag), sorted_guid_list:Count(), total_seen, #entries, #fav_items)
+    end
+    table.sort(entries, function(a, b)
+        return Another_warehouse_INVENTORY_SORT_BY_NAME(a.item, b.item)
+    end)
     -- **お気に入りの帯は他のどのグループより先に作る。** tree は Add した順に
     -- 上から並ぶので、後から足すと真ん中に埋もれる。
     local fav_slotset = nil
@@ -1024,69 +1162,73 @@ function Another_warehouse_frame_update(awh, gb, search_text, index)
         table.sort(fav_items, function(a, b)
             return a.rank < b.rank
         end)
-        -- **スロットセットは帯の直下へ入れること。** 素のグループは
-        -- 「大分類(プレミアム) → 小分類(消費) → スロット」の 3 段だが、お気に入りは
-        -- 小分類を持たない。同じ作りを真似ると「お気に入り (3)」が 2 段続けて出る
-        -- (実機で確認)。
+        -- **スロットセットは帯の直下へ入れること。** 同じ 3 段の作りを真似ると
+        -- 「お気に入り (3)」が 2 段続けて出る(実機で確認)。
         local caption = g.lang == "Japanese" and "お気に入り" or "Favorites"
         local fav_group = tree:Add(string.format("%s (%d)", caption, #fav_items), "awh_favorite_group")
         fav_slotset = Another_warehouse_make_inven_slotset(tree, g.AWH_FAVORITE_SLOTSET)
         tree:Add(fav_group, fav_slotset, g.AWH_FAVORITE_SLOTSET)
     end
-    local group_order = {"Premium", "EquipGroup", "NonEquipGroup", "Cube", "Gem", "Card", "Recipe", "Material",
-                         "HiiddenAbility", "Ancient"}
-    local group_caption_map = {}
-    local baseid_list, cnt = GetClassList("inven_baseid")
-    for i = 0, cnt - 1 do
-        local cls = GetClassByIndexFromList(baseid_list, i)
-        if cls.TreeGroup ~= "None" then
-            group_caption_map[cls.TreeGroup] = cls.TreeGroupCaption
+    -- 大見出しの並び = タブの並び(素の INV_QUICK_FILTERS と同じ)。「その他」は末尾。
+    local group_order = {}
+    for i = 2, #tab_keys do
+        table.insert(group_order, tab_keys[i])
+    end
+    table.insert(group_order, g.AWH_OTHER_GROUP)
+    -- 小見出しの並び: タグの中で素の INV_FILTER_DETAILS の順。
+    local details_in_group = {}
+    for _, e in ipairs(entries) do
+        local list = details_in_group[e.tag]
+        if not list then
+            list = {}
+            details_in_group[e.tag] = list
+        end
+        local key = e.detail or false
+        if not list[key] then
+            list[key] = true
+            table.insert(list, e.detail or false)
         end
     end
-    for _, group_name in ipairs(group_order) do
-        local count = group_counts[group_name]
-        local is_visible = (current_filter == nil) or (current_filter[group_name] == true)
-        if is_visible and count and count > 0 then
-            local caption = group_caption_map[group_name]
-            if caption then
-                local title_with_count = string.format("%s (%d)", caption, count)
-                local tree_group = tree:Add(title_with_count, group_name)
-                created_groups[group_name] = tree_group
+    local created_groups = {}
+    local created_slotsets = {}
+    for _, tag in ipairs(group_order) do
+        local count = group_counts[tag]
+        if count and count > 0 then
+            local title_with_count = string.format("%s (%d)", Another_warehouse_tag_label(tag), count)
+            local tree_group = tree:Add(title_with_count, "awh_group_" .. tag)
+            created_groups[tag] = tree_group
+            local details = details_in_group[tag] or {}
+            table.sort(details, function(a, b)
+                local oa = a and Another_warehouse_detail_order(tag, a) or 0
+                local ob = b and Another_warehouse_detail_order(tag, b) or 0
+                if oa ~= ob then
+                    return oa < ob
+                end
+                return tostring(a) < tostring(b)
+            end)
+            for _, detail in ipairs(details) do
+                local real_detail = detail or nil
+                local slotset_name = Another_warehouse_slotset_name(tag, real_detail)
+                local margin_height = 5
+                local margin_name = "margin_top_" .. slotset_name
+                local margin = tree:CreateOrGetControl('richtext', margin_name, 0, 0, 400, margin_height)
+                AUTO_CAST(margin)
+                margin:EnableResizeByText(0)
+                margin:SetText("")
+                tree:Add(tree_group, margin, margin_name)
+                local new_slot_set = Another_warehouse_make_inven_slotset(tree, slotset_name)
+                if real_detail then
+                    local title = string.format("{s18}%s (%d)", Another_warehouse_tag_label(real_detail),
+                        slotset_counts[slotset_name] or 0)
+                    local slotset_node = tree:Add(tree_group, title, slotset_name .. "_title")
+                    tree:Add(slotset_node, new_slot_set, slotset_name)
+                else
+                    -- 小分類の無いタグ(Entry / Coin など)は、大見出しの直下へ入れる
+                    -- (同じ名前の小見出しを 2 段続けて出さない。お気に入りの帯と同じ理由)。
+                    tree:Add(tree_group, new_slot_set, slotset_name)
+                end
+                created_slotsets[slotset_name] = new_slot_set
             end
-        end
-    end
-    for i = 0, cnt - 1 do
-        local baseid_cls = GetClassByIndexFromList(baseid_list, i)
-        local className = baseid_cls.ClassName
-        if baseid_cls.MergedTreeTitle ~= "NO" then
-            className = baseid_cls.MergedTreeTitle
-        end
-        local slotset_name = 'sset_' .. className
-        local count = slotset_counts[slotset_name]
-        local tree_group_name = baseid_cls.TreeGroup
-        local is_visible = (current_filter == nil) or (current_filter[tree_group_name] == true)
-        if is_visible and count and count > 0 and not created_slotsets[slotset_name] then
-            local tree_group = created_groups[tree_group_name]
-            if not tree_group then
-                local caption = baseid_cls.TreeGroupCaption
-                local group_count = group_counts[tree_group_name] or 0
-                local title_with_count = string.format("%s (%d)", caption, group_count)
-                tree_group = tree:Add(title_with_count, tree_group_name)
-                created_groups[tree_group_name] = tree_group
-            end
-            local margin_height = 5
-            local margin_name = "margin_top_" .. slotset_name
-            local margin = tree:CreateOrGetControl('richtext', margin_name, 0, 0, 400, margin_height)
-            AUTO_CAST(margin)
-            margin:EnableResizeByText(0)
-            margin:SetText("")
-            tree:Add(tree_group, margin, margin_name)
-            local slotset_title_value = slotset_name .. "_title"
-            local title_with_count = string.format("{s18}%s (%d)", baseid_cls.TreeSSetTitle, count)
-            local slotset_node = tree:Add(tree_group, title_with_count, slotset_title_value)
-            local new_slot_set = Another_warehouse_make_inven_slotset(tree, slotset_name)
-            tree:Add(slotset_node, new_slot_set, slotset_name)
-            created_slotsets[slotset_name] = new_slot_set
         end
     end
     if fav_slotset then
@@ -1094,7 +1236,6 @@ function Another_warehouse_frame_update(awh, gb, search_text, index)
         for _, entry in ipairs(fav_items) do
             local inv_item = entry.item
             local item_cls = GetIES(inv_item:GetObject())
-            local baseid_cls = INV_GET_INVEN_BASEIDCLS_BY_ITEMGUID(inv_item:GetIESID())
             local slot_count = fav_slotset:GetSlotCount()
             local count = fav_slotset:GetUserIValue("SLOT_ITEM_COUNT")
             while slot_count <= count do
@@ -1105,19 +1246,15 @@ function Another_warehouse_frame_update(awh, gb, search_text, index)
             fav_slotset:SetUserValue("SLOT_ITEM_COUNT", count + 1)
             slot:ShowWindow(1)
             Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cls, g.AWH_FAVORITE_SLOTSET,
-                baseid_cls)
+                entry.tag, entry.detail)
         end
         local row = math.ceil(fav_slotset:GetSlotCount() / fav_slotset:GetCol())
         fav_slotset:Resize(fav_slotset:GetWidth(), row * 54)
     end
-    for _, inv_item in ipairs(warehouse_item_list) do
-        local item_cls = GetIES(inv_item:GetObject())
-        local baseid_cls = INV_GET_INVEN_BASEIDCLS_BY_ITEMGUID(inv_item:GetIESID())
-        local className = baseid_cls.ClassName
-        if baseid_cls.MergedTreeTitle ~= "NO" then
-            className = baseid_cls.MergedTreeTitle
-        end
-        local slotset_name = 'sset_' .. className
+    for _, entry in ipairs(entries) do
+        local inv_item = entry.item
+        local item_cls = entry.cls
+        local slotset_name = Another_warehouse_slotset_name(entry.tag, entry.detail)
         local new_slot_set = created_slotsets[slotset_name]
         if new_slot_set then
             AUTO_CAST(new_slot_set)
@@ -1131,7 +1268,8 @@ function Another_warehouse_frame_update(awh, gb, search_text, index)
             count = count + 1
             new_slot_set:SetUserValue("SLOT_ITEM_COUNT", count)
             slot:ShowWindow(1)
-            Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cls, slotset_name, baseid_cls)
+            Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cls, slotset_name, entry.tag,
+                entry.detail)
         end
     end
     for _, slotset in pairs(created_slotsets) do
@@ -1140,10 +1278,10 @@ function Another_warehouse_frame_update(awh, gb, search_text, index)
         slotset:Resize(slotset:GetWidth(), height)
     end
     local bottom_margin = 10 -- 隙間の高
-    for _, group_name in ipairs(group_order) do
-        local tree_group = created_groups[group_name]
+    for _, tag in ipairs(group_order) do
+        local tree_group = created_groups[tag]
         if tree_group and tree:GetChildCount(tree_group) > 0 then
-            local margin_name = 'margin_' .. group_name
+            local margin_name = 'margin_' .. tag
             local margin = tree:CreateOrGetControl('richtext', margin_name, 0, 0, 400, bottom_margin)
             AUTO_CAST(margin)
             margin:EnableResizeByText(0)
@@ -1196,7 +1334,12 @@ function Another_warehouse_make_inven_slotset(tree, name)
     return slotset
 end
 
-function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cls, slotset_name, baseid_cls)
+-- tag / detail は Another_warehouse_classify の戻り値。
+-- 表示切替(display_change)の判定は、以前は inven_baseid の ClassName / TreeGroup で見ていた。
+-- inven_baseid の ClassName は品物の MarketCategory と同じ名前(Gem_GemSkill / OPTMisc_GoddessIcor /
+-- Misc_Special など)だったので、**今は MarketCategory を直接見る**。TreeGroup の Recipe はタグの
+-- Craft / Recipe、Card はタグの Card(成長材料の Card_CardAddExp はタグが Growth なので外れる)。
+function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cls, slotset_name, tag, detail)
     local slot_set = GET_CHILD_RECURSIVELY(gb, slotset_name)
     UPDATE_INVENTORY_SLOT(slot, inv_item, item_cls)
     slot:SetSkinName('invenslot2')
@@ -1234,8 +1377,9 @@ function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cl
     slot:SetEventScriptArgString(ui.LBUTTONUP, inv_item:GetIESID())
     slot:SetEventScript(ui.RBUTTONUP, "Another_warehouse_on_rbutton")
     slot:SetEventScriptArgString(ui.RBUTTONUP, inv_item:GetIESID())
+    local category = TryGetProp(item_cls, "MarketCategory", "None")
     if g.awh_settings.etc.display_change == 1 then
-        if baseid_cls.TreeGroup == "Material" and slotset_name == "sset_Misc_Special" then
+        if category == "Misc_Special" then
             -- **段は g.ICOR_TOP_EP(core/00_header.lua)で見ること。** "EP17" 決め打ちだったので、
             -- Lv560(EP18)のイコルのかけらが「格下」の枠で出ていた。
             -- **かけら(piece_*)は UseLv が 1 なので、EP 名でしか段を判別できない**
@@ -1244,7 +1388,7 @@ function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cl
                 slot:SetSkinName("invenslot_rare")
             end
         end
-        if baseid_cls.TreeGroup == "Recipe" then -- Material
+        if tag == "Craft" and detail == "Recipe" then
             local recipe_cls = GetClass('Recipe', item_cls.ClassName);
             if recipe_cls ~= nil then
                 local taget_item = GetClass("Item", recipe_cls.TargetItem);
@@ -1261,14 +1405,13 @@ function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cl
                 end
             end
         end
-        if string.find(baseid_cls.ClassName, "Card") and not string.find(baseid_cls.ClassName, "Summon") and
-            not string.find(baseid_cls.ClassName, "CardAddExp") then
+        if tag == "Card" and not string.find(category, "Summon") then
             local image = TryGetProp(item_cls, "TooltipImage", "None")
             if image ~= "None" then
                 icon:Set(image, 'Item', inv_item.type, inv_item.invIndex, inv_item:GetIESID(), inv_item.count)
             end
         end
-        if baseid_cls.ClassName == "Gem_GemSkill" then
+        if category == "Gem_GemSkill" then
             for i = 1, 4 do
                 if TryGetProp(item_cls, 'RandomOption_' .. i, 'None') ~= 'None' and
                     TryGetProp(item_cls, 'RandomOptionValue_' .. i, 0) > 0 then
@@ -1290,7 +1433,7 @@ function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cl
                 skill_pic:SetImage(image)
                 SET_ITEM_TOOLTIP_TYPE(skill_pic, item_cls.ClassID, item_cls, "accountwarehouse")
             end
-        elseif baseid_cls.ClassName == "Gem_High_Color" then
+        elseif category == "Gem_High_Color" then
             local cls_name = item_cls.ClassName
             -- 最上位の段のエーテルジェムも女神等級(これ以上の枠は無いので 540 と同じ)。
             -- **ここも数字を決め打ちしないこと**(docs/LEVEL_CAP_UPDATE.md の罠)
@@ -1306,7 +1449,7 @@ function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cl
                 slot:SetSkinName("invenslot_nomal")
             end
         end
-        if string.find(baseid_cls.ClassName, "OPTMisc_GoddessIcor") then
+        if string.find(category, "OPTMisc_GoddessIcor") then
             local cls_name = item_cls.ClassName
             -- 最上位の段(g.ICOR_TOP_EP)を足す。**古い段を外さないこと**
             -- (外すと今まで格下扱いでなかったものが急に格下の枠になる)
@@ -1315,7 +1458,7 @@ function Another_warehouse_insert_item_to_tree(gb, tree, slot, inv_item, item_cl
             if not is_special then
                 slot:SetSkinName("invenslot_rare")
             end
-        elseif string.find(baseid_cls.ClassName, "Armor") then
+        elseif string.find(category, "Armor") then
             local cls_name = item_cls.ClassName
             local is_special = string.find(cls_name, g.ICOR_TOP_EP) or string.find(cls_name, "EP17") or
                                    (string.find(cls_name, "EP16") and string.find(cls_name, "high")) or
@@ -1455,7 +1598,7 @@ function Another_warehouse_search(frame, ctrl, str, num)
     end
     AUTO_CAST(search_edit)
     local search_text = search_edit:GetText()
-    local tab = GET_CHILD(awh, "tab" .. "inventory_main")
+    local tab = GET_CHILD(awh, "tab_All")
     Another_warehouse_tab_change(awh, tab, search_text, 1)
 end
 

@@ -85,21 +85,13 @@ g.aoh = {
         jp = "インベントリの遺物に展示スロットの番号を出す",
         en = "Show the exhibition slot number on relics in the inventory"
     }, {
-        key = "relic_sort",
-        jp = "インベントリの遺物を レア度 → 効果 → 数値 の順に並べる",
-        en = "Sort relics in the inventory by rarity, effect, then value"
-    }, {
         key = "relic_new",
         jp = "新しく入った遺物に NEW の印(N)を付ける(次の依頼を受けると消える)",
         en = "Mark newly obtained relics as new (N) until the next mission"
     }, {
-        key = "relic_section",
-        jp = "インベントリの遺物を展示スロット(1 / 2 / 3)ごとのセクションに分ける",
-        en = "Split relics in the inventory into sections by exhibition slot (1 / 2 / 3)"
-    }, {
         key = "exhibit_focus",
-        jp = "最後の祭壇・探査ポータルの入場画面を開いたら、インベントリをアーキオロジーだけにする",
-        en = "Show only Archeology in the inventory while the altar or portal entry window is open"
+        jp = "最後の祭壇・探査ポータルの入場画面を開いたら、インベントリのフィルターをアーキオロジーにする",
+        en = "Filter the inventory to Archeology while the altar or portal entry window is open"
     }, {
         key = "denter_last",
         jp = "探査ポータルの入場画面を「最近の設定」で開く",
@@ -110,44 +102,11 @@ g.aoh = {
         en = "Show monsters on the map"
     }},
     -- 設定の窓のチェックを切り替えた後の処理(Archeology_helper_setting_check)
+    -- 遺物の並べ替え(relic_sort)とセクション分け(relic_section)は 2026-12-25 のインベントリ刷新で止めた
+    -- (Archeology_helper_relic_layout_stopped_log)。チェックも窓から外した
     setting_after = {
-        relic_slot = "refresh",
-        relic_sort = "refresh",
-        relic_section = "refresh",
-        relic_new = "redraw"
-    },
-    -- インベントリの遺物の並べ替え。等級は ClassName の末尾(_N / _M / _R)で決まる。
-    relic_rarity_rank = {
-        _R = 3,
-        _M = 2,
-        _N = 1
-    },
-    -- 効果の並び。素の展示画面の効果一覧と同じく「大分類 → 効果ごとの重み → 効果のキー」の順。
-    -- 大分類の重み(ARCEX_EFFECT_CATEGORY_INFO)と効果の重み(GET_EFFECT_SORT_WEIGHT)は
-    -- 素の archeology_exhibition.lua の local なので、ここに写す(パッチ 407247)。
-    relic_category_weight = {
-        Arch = 10,
-        Combat = 20,
-        Special = 30
-    },
-    relic_effect_weight = {
-        ARCHEOLOGY_RARE_CHANCE = 10,
-        ARCHEOLOGY_DETECTING = 20,
-        ARCHEOLOGY_COIN_GAIN = 30,
-        ARCHEOLOGY_SPECIAL_REWARD = 40,
-        ARCHEOLOGY_MON_FIND = 50,
-        ARCHEOLOGY_DOUBLE_DROP = 60,
-        ARCHEOLOGY_MON_DROP_RATE = 70,
-        ARCHEOLOGY_HP_BONUS = 100,
-        ARCHEOLOGY_DEF_BONUS = 110,
-        ARCHEOLOGY_MDEF_BONUS = 120,
-        ARCHEOLOGY_DODGE = 130,
-        ARCHEOLOGY_CRIT_RES = 140,
-        ARCHEOLOGY_BLOCK_PEN = 150,
-        ARCHEOLOGY_HP_ON_KILL = 160,
-        ARCHEOLOGY_MOVE_SPEED = 165,
-        ARCHEOLOGY_PORTAL_MOVE_SPEED = 166,
-        ARCHEOLOGY_DMG_REDUCE = 210
+        relic_slot = "relabel",
+        relic_new = "relabel"
     }
 }
 
@@ -219,8 +178,8 @@ function archeology_helper_on_init()
     end
     if g.settings.archeology_helper.use == 0 then
         ui.DestroyFrame(addon_name_lower .. "au_map")
-        -- ON の間にインベントリを並べ替え・セクション分けしていたら、素の並びへ組み立て直す
-        -- (フックは OFF を見て素の動きだけになるので、組み立て直せば元に戻る)
+        -- ON の間に遺物へ番号・NEW の印を付けていたら、素に描き直してもらって消す
+        -- (フックは OFF を見て素の動きだけになり、素は描き直すスロットの子を全部消す(_INV_FIXED_CLEAR_SLOT))
         if g.aoh_inventory_touched then
             g.aoh_inventory_touched = nil
             local inventory = ui.GetFrame("inventory")
@@ -234,38 +193,36 @@ function archeology_helper_on_init()
     g.setup_hook_and_event(g.addon, "TARGETSPACE_PRECHECK", "Archeology_helper_TARGETSPACE_PRECHECK", true)
     g.setup_hook(Archeology_helper_INV_ICON_SETINFO, "INV_ICON_SETINFO")
     -- インベントリはログイン時(この初期化より前)に組み立てられ、開くだけでは描き直されないので、
-    -- 掛けた後に一度描き直して番号を出す
-    -- 2 回目以降のマップの読み込みでは、フックが掛かったまま素が組み立てるので要らない
+    -- 掛けた後に一度、描かれている遺物へ番号を付ける
+    -- 2 回目以降のマップの読み込みでは、フックが掛かったまま素が描くので要らない
     if not g.aoh_relic_refreshed_once then
         g.aoh_relic_refreshed_once = true
         ReserveScript("Archeology_helper_relic_refresh()", 1.0)
     end
-    -- 遺物の並べ替え。インベントリの組み立て直しは INSERT_ITEM_TO_TREE(下)で見分け、アイテムの増減は
-    -- メッセージで受けて並べ直す。INVENTORY_TOTAL_LIST_GET には掛けない(Mini Addons が置換方式で掛けていて、
-    -- 掛ける順番しだいでこちらの受け口が外れ、マップを移った後に並べ直されなかった)
+    -- 遺物の並べ替え・セクション分けは新しいインベントリでは止めた(Archeology_helper_relic_layout_stopped_log)
+    Archeology_helper_relic_layout_stopped_log()
+    -- 新しく入った遺物の NEW の印。アイテムの増減と、インベントリ全体の読み直しをメッセージで受ける。
+    -- 1 個ずつの更新(ITEM_PROP_UPDATE など)は、素が同じスロットへ INV_ICON_SETINFO で描き直す
+    -- (素の INV_SLOT_UPDATE)ので、番号と印はフックで付き直る
     g.register_msg("INV_ITEM_ADD", "Archeology_helper_relic_item_msg")
     g.register_msg("INV_ITEM_REMOVE", "Archeology_helper_relic_item_msg")
-    -- 1 個ずつの更新(プロパティ・個数・ロック)。素は元の「遺物」の区切りしか探さないので、
-    -- セクション 2 / 3 / その他へ移した遺物はこちらで描き直す
-    g.register_msg("ITEM_PROP_UPDATE", "Archeology_helper_relic_item_update")
-    g.register_msg("INV_ITEM_CHANGE_COUNT", "Archeology_helper_relic_item_update")
-    g.register_msg("UPDATE_LOCK_STATE", "Archeology_helper_relic_item_update")
+    g.register_msg("INV_ITEM_LIST_GET", "Archeology_helper_relic_list_msg")
     -- 鑑定した遺物の NEW の印(鑑定の結果は素の archeology_identify と同じメッセージで受ける)
     g.register_msg("ARCHEOLOGY_IDENTIFY_FINISHED", "Archeology_helper_IDENTIFY_FINISHED")
     g.register_msg("SUCCESS_ARCH_IDENTIFY", "Archeology_helper_IDENTIFY_SUCCESS")
     g.register_msg("INV_ITEM_REMOVE", "Archeology_helper_relic_new_remove")
     -- 祭壇ランク上昇の投入数を、使える最大数で始める
     g.setup_hook(Archeology_helper_EXCUTE_EXHIBITION_RANKUP, "EXCUTE_EXHIBITION_RANKUP")
-    g.setup_hook(Archeology_helper_INSERT_ITEM_TO_TREE, "INSERT_ITEM_TO_TREE")
     -- 遺物のツールチップの効果が長いと 1 行に収まらず切れるので折り返す
     g.setup_hook(Archeology_helper_DRAW_ARCHEOLOGY_OPTIONS_TOOLTIP, "DRAW_ARCHEOLOGY_OPTIONS_TOOLTIP")
     -- 探査ポータル(インスタンスダンジョン)の入場画面を、最近の設定で開く
     g.setup_hook(Archeology_helper_ARCH_DENTER_ON_OPEN, "ARCH_DENTER_ON_OPEN")
     -- 探査ポータルの入場画面を閉じたら、インベントリを元に戻す(閉じ方はどれもここを通る)
     g.setup_hook(Archeology_helper_ARCH_DENTER_CLOSE_UI, "ARCH_DENTER_CLOSE_UI")
-    -- 遺物分解の「所持 / 獲得予定 / 分解後」が「%s %s個」のまま出るのを直す
-    g.setup_hook(Archeology_helper_ARCH_DECOMP_REWARD_SUMMARY, "ARCH_DECOMP_REWARD_SUMMARY")
-    -- 最後の祭壇(展示画面)を開いている間は、インベントリをアーキオロジーだけにする
+    -- 遺物分解の「所持 / 獲得予定 / 分解後」が「%s %s個」のまま出ていたのは、2026-12-25 のパッチで素が
+    -- 書式を訳してから使うようになった(addon.ipf/archeology_decompose/archeology_decompose.lua の
+    -- ARCH_DECOMP_REWARD_SUMMARY と CONFIRM_REWARDS が dic.getTranslatedStr を通す)ので、直すフックは外した
+    -- 最後の祭壇(展示画面)を開いている間は、インベントリのフィルターをアーキオロジーにする
     g.setup_hook(Archeology_helper_ARCHEOLOGY_EXHIBITION_OPEN, "ARCHEOLOGY_EXHIBITION_OPEN")
     g.setup_hook(Archeology_helper_ARCHEOLOGY_EXHIBITION_CLOSE, "ARCHEOLOGY_EXHIBITION_CLOSE")
     Archeology_helper_arrive_home()
@@ -1154,35 +1111,30 @@ end
 
 -- 設定の窓のチェック(アカウント共通の ON/OFF)。チェックの名前 = 設定のキー。
 -- 切り替えた後にインベントリへ反映が要るものだけ、表(g.aoh.setting_after)で後処理を引く
---   refresh = 組み立て直す(番号・並び・セクションを付け直す / OFF なら素の並びへ戻す)
---   redraw  = 遺物の表示だけ描き直す(NEW の印)
+--   relabel = 描かれている遺物の番号・NEW の印を付け直す(OFF にしたときは消す)
 function Archeology_helper_setting_check(frame, ctrl)
     local key = ctrl:GetName()
     g.aoh_settings[key] = ctrl:IsChecked()
     Archeology_helper_save_settings()
-    local after = g.aoh.setting_after[key]
-    if after == "refresh" then
+    if g.aoh.setting_after[key] == "relabel" then
         Archeology_helper_relic_refresh(true)
-    elseif after == "redraw" then
-        Archeology_helper_relic_redraw_request()
     end
 end
 
--- インベントリを描き直して、遺物の番号を付け直す(描き直しで INV_ICON_SETINFO を通す)。
--- force = 設定を切り替えたとき(OFF にしたときも、出ている番号を消すために描き直す)
+-- 描かれている遺物の番号・NEW の印を付け直す(Archeology_helper_relic_relabel)。
+-- 新しいインベントリは固定の位置へ 1 スロットずつ描くので、印だけならインベントリ全体を描き直さなくてよい。
+-- force = 設定を切り替えたとき(OFF にしたときも、出ている番号を消すために付け直す)
 function Archeology_helper_relic_refresh(force)
-    -- 番号・NEW の印・並べ替え・セクション分けのどれも OFF なら、ログイン直後に組み立て直す必要は無い
-    if not force and (g.aoh_settings.relic_slot or 1) ~= 1 and (g.aoh_settings.relic_new or 1) ~= 1 and
-        not Archeology_helper_relic_layout_enabled() then
+    -- 番号・NEW の印のどちらも OFF なら、ログイン直後に付け直す必要は無い
+    if not force and (g.aoh_settings.relic_slot or 1) ~= 1 and (g.aoh_settings.relic_new or 1) ~= 1 then
         return
     end
-    local inventory = ui.GetFrame("inventory")
-    if not inventory then
+    if not Archeology_helper_active() then
         return
     end
-    g.vlog("archeology_helper: 遺物の表示のためにインベントリを描き直す")
-    INVENTORY_TOTAL_LIST_GET(inventory)
-    Archeology_helper_relic_sort_request(true)
+    local count = Archeology_helper_relic_relabel()
+    g.vlog("archeology_helper: 遺物の番号と NEW の印を付け直した (%d か所 / 番号=%s NEW=%s)", count,
+        tostring(g.aoh_settings.relic_slot or 1), tostring(g.aoh_settings.relic_new or 1))
 end
 
 function Archeology_helper_setting_frame(au_map, display)
@@ -1480,7 +1432,11 @@ function Archeology_helper_relic_new_label(slot, inv_item)
     local label = slot:CreateOrGetControl("richtext", name, 0, 0, 16, 16)
     AUTO_CAST(label)
     label:SetGravity(ui.LEFT, ui.TOP)
-    label:SetMargin(4, 2, 0, 0)
+    -- 新しいインベントリは左上に素の印(NEW / 装備を外した 等。_INV_FIXED_SET_SLOT_BADGE の invSlotState)を
+    -- 出すので、出ているときはその下に置く(INV_ICON_SETINFO の後に付けるので、素の印はもう描かれている)
+    local badge = GET_CHILD(slot, "invSlotState")
+    local top = (badge and badge:IsVisible() == 1) and (badge:GetY() + badge:GetHeight()) or 2
+    label:SetMargin(4, top, 0, 0)
     label:EnableHitTest(0) -- 掴む・右クリックはスロットへ通す
     label:SetText("{ol}{s16}{#FFFF33}N")
     g.aoh_inventory_touched = true
@@ -1540,12 +1496,7 @@ end
 
 function Archeology_helper_relic_redraw()
     g.aoh_relic_redraw_pending = nil
-    if Archeology_helper_relic_layout_enabled() then
-        g.aoh_relic_force = true
-        Archeology_helper_relic_sort() -- 遺物のスロットを全部置き直すので、印も付け直される
-    else
-        Archeology_helper_relic_refresh(true)
-    end
+    Archeology_helper_relic_refresh(true)
 end
 
 -- 祭壇ランク上昇の窓は、使用数を 1 で開く(素の EXCUTE_EXHIBITION_RANKUP)。素が開いた後に、
@@ -1613,7 +1564,10 @@ function Archeology_helper_relic_label(slot, inv_item)
     local label = slot:CreateOrGetControl("richtext", name, 0, 0, 16, 16)
     AUTO_CAST(label)
     label:SetGravity(ui.RIGHT, ui.TOP)
-    label:SetMargin(0, 2, 4, 0)
+    -- 新しいインベントリはロックの印(itemlock)を右上に出す(素の INV_ICON_SETINFO)ので、出ているときはその下に置く
+    local lock = GET_CHILD(slot, "itemlock")
+    local top = (lock and lock:IsVisible() == 1) and (lock:GetY() + lock:GetHeight()) or 2
+    label:SetMargin(0, top, 4, 0)
     label:EnableHitTest(0) -- 掴む・右クリックはスロットへ通す
     label:SetText(string.format("{ol}{s16}{#%s}%d", exhibit.color, exhibit.index))
     g.aoh_inventory_touched = true
@@ -1622,8 +1576,10 @@ end
 -- 素の INV_ICON_SETINFO(インベントリの 1 スロットにアイテムを置く)の後に番号を足す。
 -- インベントリを描くたびに全スロットぶん通るので、遺物でなければ ClassName の先頭だけ見て抜ける。
 -- こちらで転ぶとインベントリの描画ごと止まるので pcall で包む。
-function Archeology_helper_INV_ICON_SETINFO(frame, slot, inv_item, custom_func, script_arg, count)
-    local results = {g.FUNCS["INV_ICON_SETINFO"](frame, slot, inv_item, custom_func, script_arg, count)}
+-- 2026-12-25 のパッチで 7 つ目に描画の文脈(ctx。素の _INV_DRAW_CTX)が増えた。素が後からまた足しても
+-- 落とさないよう、4 つ目以降はそのまま素へ渡す
+function Archeology_helper_INV_ICON_SETINFO(frame, slot, inv_item, ...)
+    local results = {g.FUNCS["INV_ICON_SETINFO"](frame, slot, inv_item, ...)}
     if not Archeology_helper_active() then
         return table.unpack(results)
     end
@@ -1634,244 +1590,147 @@ function Archeology_helper_INV_ICON_SETINFO(frame, slot, inv_item, custom_func, 
     end
     return table.unpack(results)
 end
--- ===== インベントリの遺物の並べ替え(見た目だけ) =====
--- 素のインベントリはアイテムを「インベントリ上の位置(invIndex)」のスロットへ置く。位置そのものを
--- 入れ替えるにはサーバーへ 1 つずつ送るしかないので、**表示だけ**並べ替える。素の検索中と同じく、
--- 遺物の入る slotset のスロットへ並べ替えた順に置き直す。素の 1 個ずつの更新は GUID でスロットを探すが、
--- 元の区切りの中しか探さないので、セクションへ移した遺物は Archeology_helper_relic_item_update で描き直す。
--- 素がインベントリを組み立て直したり 1 個だけ足し引きしたりすると位置どおりに戻るので、そのたびに並べ直す。
+-- ===== インベントリの遺物(番号・NEW の印) =====
+-- 2026-12-25 のパッチでインベントリがツリー型(カテゴリ → 区切り → slotset)から**固定の位置のバッグ型**に
+-- 作り直された(addon.ipf/inventory/inventory.lua の冒頭「고정 칸」)。アイテムの位置(invIndex)がそのまま
+-- バッグ(タブ)の何番目のスロットかを決め(INV_FIXED_TAB_OF_INDEX)、ドラッグで置いた先のスロットから
+-- 位置を逆に引いて移動をサーバーへ送る(INV_FIXED_INDEX_OF_SLOT / INV_FIXED_MOVE)。
+-- そのため、以前の「表示だけ並べ替える」「遺物を展示スロットごとのセクションに分ける」は、
+-- 置いたスロットと実際の位置が食い違ってドラッグ・右クリックが別のアイテムに効いてしまうので移せない
+-- (区切りを足す tree もない)。この 2 つは止めて、Archeology_helper_relic_layout_stopped_log で 1 回だけ知らせる。
+-- 並びを変えたいときは、素の「整理」(INV_ORGANIZE_CHOOSE。実際に位置を動かす)を使ってもらう。
+-- 番号と NEW の印は、素が 1 スロットずつ描く INV_ICON_SETINFO の後に足す形のまま使える。
 
--- 遺物 1 つの並びの鍵。rank = 等級(高いほど前)、opts = 効果の並び(1 つ目から)
-function Archeology_helper_relic_sort_key(inv_item)
+-- 並べ替え・セクション分けを止めたことを 1 回だけ出す(以前の設定が ON のままでも OFF でも出す。
+-- 設定の窓からチェックを外したので、利用者からは止まったことが見えないため)
+function Archeology_helper_relic_layout_stopped_log()
+    if g.aoh_layout_stopped_logged then
+        return
+    end
+    g.aoh_layout_stopped_logged = true
+    g.vlog(
+        "{#FF6347}archeology_helper: 2026-12-25 のインベントリ刷新(固定の位置のバッグ型)で、遺物の並べ替えとセクション分けは使えなくなったので止めた(以前の設定 並べ替え=%s セクション=%s){/}",
+        tostring(g.aoh_settings.relic_sort or 1), tostring(g.aoh_settings.relic_section or 1))
+end
+
+-- 遺物か(ClassName が Arc_ で始まる)
+function Archeology_helper_is_relic(inv_item)
+    if not inv_item then
+        return false
+    end
     local obj = GetIES(inv_item:GetObject())
     local class_name = TryGetProp(obj, "ClassName", "None")
-    local key = {
-        rank = 0,
-        opts = {},
-        name = class_name,
-        index = inv_item.invIndex
-    }
-    if string.sub(class_name, 1, 4) ~= "Arc_" then
-        return key
-    end
-    key.rank = g.aoh.relic_rarity_rank[string.sub(class_name, -2)] or 0
-    -- 効果は接頭(Arc_Prefix)→ 接尾(Arc_Suffix)の順。素のツールチップと同じ並び
-    local metas = {}
-    for _, prop in ipairs({"Arc_Prefix", "Arc_Suffix"}) do
-        local meta = TryGetProp(obj, prop, "None")
-        if meta ~= nil and meta ~= "" and meta ~= "None" then
-            metas[#metas + 1] = meta
-        end
-    end
-    if #metas == 0 or not GET_ARCHEOLOGY_OPTION_INFO then
-        return key
-    end
-    for _, opt in ipairs(GET_ARCHEOLOGY_OPTION_INFO(table.concat(metas, ",")) or {}) do
-        local category = GET_ARCHEOLOGY_EXHIBITION_EFFECT_CATEGORY_KEY and
-                             GET_ARCHEOLOGY_EXHIBITION_EFFECT_CATEGORY_KEY(opt.tag) or "Combat"
-        key.opts[#key.opts + 1] = {
-            category = g.aoh.relic_category_weight[category] or 99,
-            weight = g.aoh.relic_effect_weight[opt.tag] or 999,
-            tag = tostring(opt.tag),
-            value = tonumber(opt.value) or 0
-        }
-    end
-    return key
+    return type(class_name) == "string" and string.sub(class_name, 1, 4) == "Arc_"
 end
 
--- 等級の高い順 → 効果(1 つ目から順に、種類 → 数値の高い順) → ClassName → 位置
-function Archeology_helper_relic_sort_less(a, b)
-    if a.rank ~= b.rank then
-        return a.rank > b.rank
+-- インベントリに描かれている遺物のスロットに、番号と NEW の印を付け直す(素の描き直しは通さない)。
+-- 印はこちらの子コントロール(aoh_relic_slot / aoh_relic_new)だけなので、素のスロットの中身には触らない。
+-- only を渡すと、その GUID の遺物だけ(新しく入った遺物に印を付けるとき)。付け直したスロットの数を返す
+function Archeology_helper_relic_relabel(only)
+    local inventory = ui.GetFrame("inventory")
+    if not inventory then
+        return 0
     end
-    for i = 1, math.max(#a.opts, #b.opts) do
-        local x, y = a.opts[i], b.opts[i]
-        if not x or not y then
-            return x ~= nil -- 効果の多いほうを前へ
-        end
-        if x.category ~= y.category then
-            return x.category < y.category
-        end
-        if x.weight ~= y.weight then
-            return x.weight < y.weight
-        end
-        if x.tag ~= y.tag then
-            return x.tag < y.tag
-        end
-        if x.value ~= y.value then
-            return x.value > y.value
+    local list = session.GetInvItemList()
+    local guids = list:GetGuidList()
+    local count = 0
+    for i = 0, guids:Count() - 1 do
+        local guid = guids:Get(i)
+        if not only or only[guid] then
+            local inv_item = list:GetItemByGuid(guid)
+            if Archeology_helper_is_relic(inv_item) then
+                -- 素の INV_GET_SLOT_BY_ITEMGUID は位置から引いたスロットを返す。まだ描かれていない
+                -- (インベントリを組み立てる前)スロットに印を付けないよう、置かれているアイコンの GUID も見る
+                local slot = INV_GET_SLOT_BY_ITEMGUID(guid, inventory)
+                local icon = slot and slot:GetIcon()
+                local info = icon and icon:GetInfo()
+                if info and info:GetIESID() == guid then
+                    Archeology_helper_relic_label(slot, inv_item)
+                    count = count + 1
+                end
+            end
         end
     end
-    if a.name ~= b.name then
-        return a.name < b.name
-    end
-    return a.index < b.index
+    return count
 end
 
--- インベントリのタブごとの tree。{ {type_str = "All", tree = ...}, ... }
-function Archeology_helper_inventory_trees(inventory)
-    local list = {}
-    local group = inventory and GET_CHILD_RECURSIVELY(inventory, "inventoryGbox")
-    if not group then
-        return list
-    end
-    for _, type_str in ipairs(g_invenTypeStrList or {}) do
-        local tree_box = GET_CHILD_RECURSIVELY(group, "treeGbox_" .. type_str)
-        local tree = tree_box and GET_CHILD_RECURSIVELY(tree_box, "inventree_" .. type_str)
-        if tree then
-            list[#list + 1] = {
-                type_str = type_str,
-                tree = tree
-            }
-        end
-    end
-    return list
-end
-
--- 並べ直しの依頼。組み立て直しや足し引きは続けて来るので、まとめて 1 回にする。
--- force = 中身が前回と同じでも置き直す(組み立て直しで区切りが作り直された・印が変わったとき)
-function Archeology_helper_relic_sort_request(force)
+-- NEW の印を付け直す依頼。アイテムの増減は続けて来るので、まとめて 1 回にする
+function Archeology_helper_relic_update_request()
     if not Archeology_helper_active() then
         return
     end
-    if force then
-        g.aoh_relic_force = true
-    end
-    -- 足し引きの結果が一覧へ反映されるのが遅れることがあるので、1.5 秒後にもう 1 回だけ並べ直す
+    -- 足し引きの結果が一覧へ反映されるのが遅れることがあるので、1.5 秒後にもう 1 回だけ見る
     if not g.aoh_relic_followup_pending then
         g.aoh_relic_followup_pending = true
         ReserveScript("Archeology_helper_relic_followup()", 1.5)
     end
-    if g.aoh_relic_sort_pending then
+    if g.aoh_relic_update_pending then
         return
     end
-    g.aoh_relic_sort_pending = true
+    g.aoh_relic_update_pending = true
     ReserveScript("Archeology_helper_relic_update()", 0.3)
 end
 
 -- アイテムの増減(INV_ITEM_ADD は 4 つ目に位置、INV_ITEM_REMOVE は 3 つ目に GUID)。
--- 遺物と関係ないアイテムの増減では並べ直さない(拾う・使うたびに全部を作り直すとカクつく)
+-- 遺物と関係ないアイテムの増減では見に行かない(拾う・使うたびに一覧を全部見るとカクつく)。
+-- 以前は位置からインベントリの区分(GET_BASEID_CLS_BY_INVINDEX の TreeGroup)を引いていたが、
+-- 区分は新しい素から消えた。素のフィルターと同じ INV_GET_ITEM_TAG(shared.ipf/script/inventory_item_tags.lua。
+-- MarketCategory が Archeology_* なら 'Archeology')で見分ける
 function Archeology_helper_relic_item_msg(frame, msg, arg_str, arg_num)
     if not Archeology_helper_active() then
         return
     end
     local relevant = false
     if msg == "INV_ITEM_ADD" then
-        local base_cls = tonumber(arg_num) and GET_BASEID_CLS_BY_INVINDEX(tonumber(arg_num))
-        relevant = base_cls ~= nil and base_cls.TreeGroup == "Archeology"
+        local inv_item = tonumber(arg_num) and session.GetInvItem(tonumber(arg_num))
+        local obj = inv_item and GetIES(inv_item:GetObject())
+        relevant = obj ~= nil and INV_GET_ITEM_TAG ~= nil and INV_GET_ITEM_TAG(obj) == "Archeology"
     else
         local char = g.aoh_settings[g.cid]
-        relevant = (g.aoh_relic_laid_guids or {})[arg_str] ~= nil or
-                       (char and type(char.relic_known) == "table" and char.relic_known[arg_str] ~= nil)
+        relevant = char ~= nil and type(char.relic_known) == "table" and char.relic_known[arg_str] ~= nil
     end
     if relevant then
-        -- 検索中に増えた分は、素がネイティブでスロットへ足すので検索の当たりを通らない。
-        -- 当たりの判定を写さず、素に組み立て直してもらう
-        if msg == "INV_ITEM_ADD" and (g.aoh_settings.relic_section or 1) == 1 and
-            Archeology_helper_inventory_search_text(ui.GetFrame("inventory")) ~= "" then
-            if not g.aoh_relic_search_rebuild_pending then
-                g.aoh_relic_search_rebuild_pending = true
-                ReserveScript("Archeology_helper_relic_search_rebuild()", 0.3)
-            end
-            return
-        end
-        Archeology_helper_relic_sort_request()
+        Archeology_helper_relic_update_request()
     end
 end
 
--- インベントリの検索欄の文字(無ければ空文字)
-function Archeology_helper_inventory_search_text(inventory)
-    local search = inventory and GET_CHILD_RECURSIVELY(inventory, "ItemSearch")
-    return search and search:GetText() or ""
-end
-
-function Archeology_helper_relic_search_rebuild()
-    g.aoh_relic_search_rebuild_pending = nil
-    local inventory = ui.GetFrame("inventory")
-    if not inventory or not Archeology_helper_active() then
+-- インベントリ全体の読み直し(素の INVENTORY_ON_MSG の INV_ITEM_LIST_GET。素はこの後 INV_FIXED_DRAW_ALL で
+-- 全スロットを描き直す)。街へ戻ったときの報酬の精算など、1 個ずつの INV_ITEM_ADD で来ない増え方を拾う
+function Archeology_helper_relic_list_msg(frame, msg, arg_str, arg_num)
+    if not Archeology_helper_active() then
         return
     end
-    if Archeology_helper_inventory_search_text(inventory) ~= "" then
-        g.vlog("archeology_helper: 検索中にアイテムが増えたので組み立て直す")
-        INVENTORY_TOTAL_LIST_GET(inventory)
-    end
-    Archeology_helper_relic_sort_request()
-end
-
--- 1 個ずつの更新(ITEM_PROP_UPDATE / INV_ITEM_CHANGE_COUNT / UPDATE_LOCK_STATE。3 つ目が GUID)。
--- 素(INV_GET_SLOT_BY_ITEMGUID)は元の「遺物」の区切りしか探さないので、セクション 2 / 3 / その他に
--- 置いた遺物はこちらで描き直す(INV_SLOT_UPDATE がロックの印も付け直す)
-function Archeology_helper_relic_item_update(frame, msg, guid, lock_state)
-    if not Archeology_helper_active() or type(guid) ~= "string" or not (g.aoh_relic_laid_guids or {})[guid] then
-        return
-    end
-    local inventory = ui.GetFrame("inventory")
-    local inv_item = session.GetInvItemByGuid(guid)
-    if not inventory or not inv_item then
-        return
-    end
-    for _, entry in ipairs(Archeology_helper_inventory_trees(inventory)) do
-        for set_name in pairs(g.aoh_relic_section_sets or {}) do
-            for _, k in ipairs({2, 3, 0}) do
-                local slotset = GET_CHILD_RECURSIVELY(entry.tree, set_name .. "_aoh" .. k, "ui::CSlotSet")
-                local slot = slotset and GET_SLOT_BY_ITEMID(slotset, guid)
-                if slot then
-                    INV_SLOT_UPDATE(inventory, inv_item, slot)
-                    if msg == "UPDATE_LOCK_STATE" and tonumber(lock_state) then
-                        -- ロックは一覧より先に届くことがあるので、素の _UPDATE_LOCK_STATE と同じく印を直接出し入れする
-                        local lock = slot:CreateOrGetControlSet("inv_itemlock", "itemlock", 0, 0)
-                        lock:SetGravity(ui.RIGHT, ui.TOP)
-                        lock:ShowWindow(tonumber(lock_state))
-                    end
-                end
-            end
-        end
-    end
+    Archeology_helper_relic_update_request()
 end
 
 function Archeology_helper_relic_followup()
     g.aoh_relic_followup_pending = nil
-    if not g.aoh_relic_sort_pending then
+    if not g.aoh_relic_update_pending then
         Archeology_helper_relic_update()
     end
 end
 
--- 組み立て直し・足し引きの後の処理。新しく増えた遺物に NEW の印を付けてから、並べ替える。
--- ReserveScript から呼ばれるので、転んでもエラーが見えない。**1 つ転ぶと後ろが全部止まる**
--- (セクションが作られたまま空で残った。2026-10-12 の実機)ので、段ごとに pcall で包んでログへ出す
+-- 足し引きの後の処理。新しく増えた遺物に NEW の印を付ける。
+-- ReserveScript から呼ばれるので、転んでもエラーが見えない。pcall で包んでログへ出す
 function Archeology_helper_relic_update()
-    g.aoh_relic_sort_pending = nil
-    local function step(label, func, ...)
-        local ok, result = pcall(func, ...)
-        if not ok then
-            g.vlog("{#FF6347}archeology_helper: %s で失敗 %s{/}", label, tostring(result))
-            return nil
-        end
-        return result
+    g.aoh_relic_update_pending = nil
+    if not Archeology_helper_active() then
+        return
     end
-    -- アイテムの一覧は 1 回だけ作り、NEW の印と並べ替えで使い回す
-    session.BuildInvItemSortedList()
-    local list = session.GetInvItemSortedList()
-    local found_new = step("NEW の印", Archeology_helper_relic_detect_new, list)
-    if found_new then
-        g.aoh_relic_force = true -- 印が増えたので、中身が同じでも置き直す
+    local ok, added = pcall(Archeology_helper_relic_detect_new)
+    if not ok then
+        g.vlog("{#FF6347}archeology_helper: NEW の印 で失敗 %s{/}", tostring(added))
+        return
     end
-    if Archeology_helper_relic_layout_enabled() then
-        step("遺物の並べ替え", Archeology_helper_relic_sort, list) -- 遺物のスロットを全部置き直すので、印もここで付く
-    elseif found_new then
-        step("描き直し", function()
-            Archeology_helper_relic_refresh(true)
-        end)
-    end
-    -- 祭壇を開いている間に素が組み立て直すと(OpenNodeAll で)カテゴリが全部開くので、畳み直す
-    if g.aoh_exhibit_saved then
-        step("アーキオロジーだけにする", Archeology_helper_exhibit_focus)
+    if type(added) == "table" then
+        local labeled = Archeology_helper_relic_relabel(added)
+        g.vlog("archeology_helper: 新しく入った遺物のスロットに NEW の印を描いた (%d か所)", labeled)
     end
 end
 
--- 素のインベントリが表示するアイテムか(素の INVENTORY_TOTAL_LIST_GET と同じ条件:
--- MarketCategory が None でない・個数が 1 以上)。祭壇に展示した遺物は一覧に個数 0 で残ることがあり、
--- これを数えると展示した遺物がインベントリに出たままになった(2026-10-12 の実機)
+-- 素のインベントリが表示するアイテムか(素の INV_FIXED_DRAW_ALL と同じく個数が 1 以上・
+-- MarketCategory が None でない(INV_IS_HIDDEN_ITEM の条件の 1 つ))。祭壇に展示した遺物は一覧に
+-- 個数 0 で残ることがあり、これを数えると展示した遺物を新しいものと取り違える(2026-10-12 の実機)
 function Archeology_helper_inv_item_shown(inv_item)
     if not inv_item or (inv_item.count or 0) <= 0 then
         return false
@@ -1885,18 +1744,19 @@ end
 -- (archeology_reward_vault)。精算のメッセージには GUID が無いので、**前に見た遺物の GUID の控え**
 -- (キャラごとの relic_known)と比べて、無かったものを新しい遺物とする。
 -- 控えが無い最初の 1 回は、今ある遺物を控えるだけで印は付けない(全部 NEW になってしまうので)。
-function Archeology_helper_relic_detect_new(list)
+-- 一覧は素の INV_FIXED_DRAW_ALL と同じく session.GetInvItemList() の GUID の一覧から引く
+-- (以前の session.BuildInvItemSortedList は新しい素のどこからも使われなくなった)。
+-- 印を付けた GUID の表を返す(付けなければ nil)
+function Archeology_helper_relic_detect_new()
     local char = g.aoh_settings[g.cid]
     if not char then
-        return false
+        return nil
     end
-    if not list then
-        session.BuildInvItemSortedList()
-        list = session.GetInvItemSortedList()
-    end
+    local list = session.GetInvItemList()
+    local guid_list = list:GetGuidList()
     local now = {}
-    for i = 0, list:size() - 1 do
-        local inv_item = list:at(i)
+    for i = 0, guid_list:Count() - 1 do
+        local inv_item = list:GetItemByGuid(guid_list:Get(i))
         if Archeology_helper_inv_item_shown(inv_item) then
             local obj = GetIES(inv_item:GetObject())
             local class_name = TryGetProp(obj, "ClassName", "None")
@@ -1906,7 +1766,8 @@ function Archeology_helper_relic_detect_new(list)
         end
     end
     local known = char.relic_known
-    local added = 0
+    local added = {}
+    local added_count = 0
     -- 祭壇を開いている間に入ったものは、展示から外して戻った遺物(戻るときに GUID が変わる)なので印を付けない
     local exhibition = ui.GetFrame("archeology_exhibition")
     local from_exhibition = exhibition ~= nil and exhibition:IsVisible() == 1
@@ -1915,21 +1776,22 @@ function Archeology_helper_relic_detect_new(list)
         for guid in pairs(now) do
             if not known[guid] and not g.aoh_settings.relic_new_guids[guid] then
                 g.aoh_settings.relic_new_guids[guid] = true
-                added = added + 1
+                added[guid] = true
+                added_count = added_count + 1
             end
         end
     end
     -- 控えに足す遺物(控えに無い = 初めて見た)。控えは消えた遺物も残すので、消えた側は
     -- このセッションで前に見たインベントリ(g.aoh_relic_prev_now)と比べてログにだけ出す
-    local plus = {}
+    local plus = 0
     if type(known) == "table" then
         for guid in pairs(now) do
             if not known[guid] then
-                plus[#plus + 1] = guid
+                plus = plus + 1
             end
         end
     end
-    local changed = type(known) ~= "table" or #plus > 0
+    local changed = type(known) ~= "table" or plus > 0
     local prev = g.aoh_relic_prev_now
     if prev then
         local appeared, gone = {}, {}
@@ -1973,605 +1835,11 @@ function Archeology_helper_relic_detect_new(list)
         char.relic_known = merged
         Archeology_helper_save_settings()
     end
-    if added > 0 then
-        g.vlog("archeology_helper: 新しく入った遺物 %d 個に NEW の印を付けた", added)
+    if added_count > 0 then
+        g.vlog("archeology_helper: 新しく入った遺物 %d 個に NEW の印を付けた", added_count)
+        return added
     end
-    return added > 0
-end
-
--- 空いたスロットを素の INVENTORY_SLOTSET_INIT と同じ形へ戻す
-function Archeology_helper_relic_clear_slot(slot)
-    INIT_INVEN_SLOT(slot)
-    slot:SetText(' ', 'count', ui.RIGHT, ui.BOTTOM, -2, 1)
-    slot:ClearIcon()
-    slot:SetFrontImage('None')
-    DESTROY_CHILD_BYNAME(slot, "styleset_")
-    DESTROY_CHILD_BYNAME(slot, "itemlock")
-    DESTROY_CHILD_BYNAME(slot, "aoh_relic_slot")
-    DESTROY_CHILD_BYNAME(slot, "aoh_relic_new")
-    -- 前に置いていたアイテムの位置を指したままにしない(右クリックで使われないように)
-    slot:SetEventScriptArgNumber(ui.RBUTTONDOWN, 0)
-    slot:SetEventScriptArgNumber(ui.RBUTTONDBLCLICK, 0)
-    slot:SetEventScriptArgNumber(ui.LBUTTONDOWN, 0)
-end
-
--- 並べ替え・セクション分けのどちらかが ON なら置き直す(並べ替えが OFF なら元の位置の順のまま)
-function Archeology_helper_relic_layout_enabled()
-    return (g.aoh_settings.relic_sort or 1) == 1 or (g.aoh_settings.relic_section or 1) == 1
-end
-
-function Archeology_helper_relic_sort(list)
-    g.aoh_relic_sort_pending = nil
-    if not Archeology_helper_relic_layout_enabled() then
-        return
-    end
-    local inventory = ui.GetFrame("inventory")
-    if not inventory then
-        return
-    end
-    -- 検索中は全アイテムの一覧ではなく、検索に当たって画面に出ているものだけを並べ直す
-    local search_text = Archeology_helper_inventory_search_text(inventory)
-    if search_text ~= "" then
-        Archeology_helper_relic_sort_searched(inventory, search_text)
-        return
-    end
-    -- 遺物の入る slotset ごとに、そこへ入るアイテムを**全部**集める(遺物以外も落とさない)。
-    -- 見るのはアーキオロジーの区分(inven_baseid の TreeGroup)だけ。区分は invIndex の 5000 ごとに決まるので控える
-    if not list then
-        session.BuildInvItemSortedList()
-        list = session.GetInvItemSortedList()
-    end
-    local block_group = {}
-    local sets = {}
-    local has_relic = {}
-    local hidden = 0
-    -- 展示の出し入れの直後は、同じ遺物(GUID)が一覧に 2 回入っていることがある(2026-10-12 の実機で
-    -- 展示しても遺物が残って見えた)ので、GUID で 1 つにまとめる
-    local seen = {}
-    local dup = {}
-    for i = 0, list:size() - 1 do
-        local inv_item = list:at(i)
-        local shown = Archeology_helper_inv_item_shown(inv_item)
-        if inv_item and not shown then
-            hidden = hidden + 1
-        end
-        if shown then
-            local guid = inv_item:GetIESID()
-            if seen[guid] then
-                dup[#dup + 1] = string.format("%s(%d/%d)", guid, seen[guid], inv_item.invIndex)
-                shown = false
-            else
-                seen[guid] = inv_item.invIndex
-            end
-        end
-        if shown then
-            local block = math.floor((inv_item.invIndex - 1) / 5000)
-            if block_group[block] == nil then
-                local base_cls = GET_BASEID_CLS_BY_INVINDEX(inv_item.invIndex)
-                block_group[block] = base_cls ~= nil and base_cls.TreeGroup == "Archeology"
-            end
-            shown = block_group[block]
-        end
-        if shown then
-            -- ここでは軽いものだけ(ClassName と等級)。効果を引く並びの鍵は、置き直すと決まってから作る
-            local set_name = GET_SLOTSET_NAME(inv_item.invIndex)
-            local class_name = TryGetProp(GetIES(inv_item:GetObject()), "ClassName", "None")
-            local rank = string.sub(class_name, 1, 4) == "Arc_" and
-                             (g.aoh.relic_rarity_rank[string.sub(class_name, -2)] or 0) or 0
-            sets[set_name] = sets[set_name] or {}
-            table.insert(sets[set_name], {
-                item = inv_item,
-                name = class_name
-            })
-            if rank > 0 then
-                has_relic[set_name] = true
-            end
-        end
-    end
-    if #dup > 0 then
-        g.vlog("{#FF6347}archeology_helper: 一覧に同じアイテムが重なっていた %d 件 %s{/}", #dup, table.concat(dup, " "))
-    end
-    if g.aoh_relic_hidden ~= hidden then
-        g.aoh_relic_hidden = hidden
-        g.vlog("archeology_helper: 一覧にあるが表示しないアイテム(個数 0 など) %d 個", hidden)
-    end
-    local trees = Archeology_helper_inventory_trees(inventory)
-    if #trees == 0 then
-        return
-    end
-    local sectioned = (g.aoh_settings.relic_section or 1) == 1
-    -- セクションを作った区切りは、遺物が 1 個も無くなっても並べ直す(古い中身が残らないように)
-    if sectioned then
-        for set_name in pairs(g.aoh_relic_section_sets or {}) do
-            has_relic[set_name] = true
-            sets[set_name] = sets[set_name] or {}
-        end
-    end
-    -- 中身(GUID・個数)と設定が前回と同じなら置き直さない(1.5 秒後のもう 1 回など)
-    local parts = {tostring(sectioned), tostring(g.aoh_settings.relic_sort or 1)}
-    for set_name in pairs(has_relic) do
-        for _, entry in ipairs(sets[set_name]) do
-            parts[#parts + 1] = entry.item:GetIESID() .. ":" .. tostring(entry.item.count)
-        end
-    end
-    table.sort(parts)
-    local signature = table.concat(parts, ",")
-    if not g.aoh_relic_force and signature == g.aoh_relic_signature then
-        return
-    end
-    g.aoh_relic_force = nil
-    g.aoh_relic_signature = signature
-    g.aoh_inventory_touched = true
-    g.aoh_relic_laid_guids = {}
-    for set_name in pairs(has_relic) do
-        local entries = sets[set_name]
-        Archeology_helper_relic_sort_entries(entries)
-        local placed = 0
-        for _, tree_entry in ipairs(trees) do
-            local tree = tree_entry.tree
-            local slotset = GET_CHILD_RECURSIVELY(tree, set_name, "ui::CSlotSet")
-            if slotset then
-                AUTO_CAST(slotset)
-                if sectioned then
-                    Archeology_helper_relic_lay_sections(inventory, tree, set_name, entries)
-                else
-                    Archeology_helper_relic_fill_slotset(inventory, slotset, entries)
-                end
-                placed = placed + 1
-            elseif sectioned and GET_CHILD_RECURSIVELY(tree, set_name .. "_aoh2", "ui::CSlotSet") then
-                -- 元の区切りが無くても(遺物が全部無くなった)、足したセクションは空にする
-                Archeology_helper_relic_lay_sections(inventory, tree, set_name, entries)
-            end
-        end
-        -- 展示の出し入れで置き直しが効かない不具合を追うため、毎回出す(足し引きのときだけ通る経路)
-        g.vlog("archeology_helper: 遺物を置き直した %s (%d 個 / %d か所)", set_name, #entries, placed)
-        -- 素が遺物を 1 個抜いた(展示した)後は、元の「遺物」の区切りがどの tree にも見つからなくなり
-        -- (0 か所)、足したセクションが古いまま残って、展示した遺物が出たままになった(2026-10-12 の実機)。
-        -- そのときは組み立て直して、区切りごと作り直す
-        if placed > 0 then
-            g.aoh_relic_rebuild_fail = 0
-        elseif #entries > 0 then
-            Archeology_helper_relic_rebuild_missing(inventory, set_name)
-        end
-    end
-end
-
--- 元の区切りが見つからないときに組み立て直す。組み立てたら true(それまでに取った tree の中身はもう使えない)。
--- 組み立て直しは並べ直しを頼む(Archeology_helper_INSERT_ITEM_TO_TREE)ので、見つからないままだと繰り返す。
--- 5 秒に 1 回まで。組み立て直しても見つからないときは繰り返さない(続けて 2 回で打ち切り、見つかったら数え直す)
-function Archeology_helper_relic_rebuild_missing(inventory, set_name)
-    local now = imcTime.GetAppTime()
-    g.aoh_relic_rebuild_fail = (g.aoh_relic_rebuild_fail or 0) + 1
-    if g.aoh_relic_rebuild_fail > 2 then
-        if g.aoh_relic_rebuild_fail == 3 then
-            g.vlog("{#FF6347}archeology_helper: 組み立て直しても %s が見つからないので諦める{/}", set_name)
-        end
-    elseif not g.aoh_relic_rebuild_at or now - g.aoh_relic_rebuild_at > 5.0 then
-        g.aoh_relic_rebuild_at = now
-        g.vlog("archeology_helper: %s が見つからないのでインベントリを組み立て直す", set_name)
-        INVENTORY_TOTAL_LIST_GET(inventory)
-        return true
-    end
-    return false
-end
-
--- entries({item, name})を設定どおりの順に並べる。置き直す GUID も控える(1 個ずつの更新で描き直すため)。
--- key_cache を渡すと GUID ごとの並びの鍵を使い回す(効果を引くので重い。検索中は tree の数だけ呼ぶ)
-function Archeology_helper_relic_sort_entries(entries, key_cache)
-    local sorted = (g.aoh_settings.relic_sort or 1) == 1
-    for _, entry in ipairs(entries) do
-        local guid = entry.item:GetIESID()
-        g.aoh_relic_laid_guids[guid] = true
-        entry.sort_key = key_cache and key_cache[guid]
-        if not entry.sort_key then
-            -- 並べ替えが OFF なら効果は引かない(位置の順に並べるだけ)
-            entry.sort_key = sorted and Archeology_helper_relic_sort_key(entry.item) or {
-                rank = 0,
-                opts = {},
-                name = entry.name,
-                index = entry.item.invIndex
-            }
-            if key_cache then
-                key_cache[guid] = entry.sort_key
-            end
-        end
-    end
-    table.sort(entries, function(a, b)
-        if not sorted then
-            return a.sort_key.index < b.sort_key.index
-        end
-        return Archeology_helper_relic_sort_less(a.sort_key, b.sort_key)
-    end)
-end
-
--- tree の元の区切りと足したセクションに、今置かれているアイテムを集める。
--- 検索の当たりを知っているのは素(と Mini Addons の検索拡張)なので、判定を写さず画面の結果を読む。
--- 戻り値は entries(区切りが 1 つも無ければ nil)と、元の区切りが在るか
-function Archeology_helper_relic_collect_shown(tree, set_name)
-    local entries = {}
-    local seen = {}
-    local exists = false
-    local has_base = false
-    for _, name in ipairs({set_name, set_name .. "_aoh2", set_name .. "_aoh3", set_name .. "_aoh0"}) do
-        local slotset = GET_CHILD_RECURSIVELY(tree, name, "ui::CSlotSet")
-        if slotset then
-            AUTO_CAST(slotset)
-            exists = true
-            has_base = has_base or name == set_name
-            for i = 0, slotset:GetSlotCount() - 1 do
-                local icon = slotset:GetSlotByIndex(i):GetIcon()
-                local icon_info = icon and icon:GetInfo()
-                local guid = icon_info and icon_info:GetIESID()
-                local inv_item = guid and not seen[guid] and session.GetInvItemByGuid(guid)
-                if inv_item and Archeology_helper_inv_item_shown(inv_item) then
-                    seen[guid] = true
-                    entries[#entries + 1] = {
-                        item = inv_item,
-                        name = TryGetProp(GetIES(inv_item:GetObject()), "ClassName", "None")
-                    }
-                end
-            end
-        end
-    end
-    return exists and entries or nil, has_base
-end
-
--- 検索中のセクション分け。tree ごとに、検索に当たって出ているものだけを分け直す。
--- 検索中はこの置き直しの後の「もう 1 回」でも同じものを読むので、足したセクションの中身も集める
-function Archeology_helper_relic_sort_searched(inventory, cap)
-    if (g.aoh_settings.relic_section or 1) ~= 1 then
-        return
-    end
-    local layouts = {}
-    local parts = {"search", cap, tostring(g.aoh_settings.relic_sort or 1)}
-    local missing_set = nil
-    for _, tree_entry in ipairs(Archeology_helper_inventory_trees(inventory)) do
-        for set_name in pairs(g.aoh_relic_section_sets or {}) do
-            local entries, has_base = Archeology_helper_relic_collect_shown(tree_entry.tree, set_name)
-            if entries then
-                if not has_base then
-                    missing_set = set_name
-                end
-                layouts[#layouts + 1] = {
-                    tree = tree_entry.tree,
-                    set_name = set_name,
-                    entries = entries
-                }
-                parts[#parts + 1] = tree_entry.tree:GetName()
-                for _, entry in ipairs(entries) do
-                    parts[#parts + 1] = entry.item:GetIESID() .. ":" .. tostring(entry.item.count)
-                end
-            end
-        end
-    end
-    -- 素が遺物を抜くと元の区切りごと消えることがある(Archeology_helper_relic_sort と同じ)。
-    -- その中身は読めないので、素に組み立て直してもらう
-    if missing_set then
-        if Archeology_helper_relic_rebuild_missing(inventory, missing_set) then
-            return
-        end
-    elseif #layouts > 0 then
-        g.aoh_relic_rebuild_fail = 0
-    end
-    table.sort(parts)
-    local signature = table.concat(parts, ",")
-    if not g.aoh_relic_force and signature == g.aoh_relic_signature then
-        return
-    end
-    g.aoh_relic_force = nil
-    g.aoh_relic_signature = signature
-    g.aoh_inventory_touched = true
-    g.aoh_relic_laid_guids = {}
-    local key_cache = {}
-    for _, layout in ipairs(layouts) do
-        Archeology_helper_relic_sort_entries(layout.entries, key_cache)
-        Archeology_helper_relic_lay_sections(inventory, layout.tree, layout.set_name, layout.entries, true)
-        g.vlog("archeology_helper: 検索「%s」の遺物をセクションに分けた %s (%d 個)", cap, layout.tree:GetName(),
-            #layout.entries)
-    end
-end
-
--- slotset のスロットへ entries の順にアイテムを置き、余ったスロットは空にする
-function Archeology_helper_relic_fill_slotset(inventory, slotset, entries)
-    while slotset:GetSlotCount() < #entries do
-        slotset:ExpandRow(true)
-    end
-    for i = 0, slotset:GetSlotCount() - 1 do
-        local slot = slotset:GetSlotByIndex(i)
-        local entry = entries[i + 1]
-        if entry then
-            slot:ShowWindow(1)
-            INV_SLOT_UPDATE(inventory, entry.item, slot)
-        elseif slot:GetIcon() then
-            Archeology_helper_relic_clear_slot(slot)
-        end
-    end
-    slotset:MakeSelectionList()
-end
-
--- ===== 遺物を展示スロットごとのセクションに分ける(見た目だけ) =====
--- 元の「遺物」の区切り(見出しの richtext + slotset)を「遺物 1スロット」として使い、2 / 3 / その他は
--- 素の MAKE_INVEN_SLOTSET / MAKE_INVEN_SLOTSET_NAME で足す(素の MAKE_INVEN_SLOTSET_AND_TITLE と同じ作り)。
--- 名前は「元の名前 + _aoh<番号>」。**tree は足した順に並べるだけ**(素の GET_SLOTSET_SORT_SCORE を広げても
--- 並びは変わらず、後から足すと「発掘材料」の下に付いた。2026-10-12 の実機)ので、素が組み立て直すときに
--- 元の区切りを作った直後(INSERT_ITEM_TO_TREE)で 2 / 3 / その他を足し、元の区切りのすぐ下に並べる。
--- 組み立て直し(tree:Clear)で消えるので、そのたびに作り直される。
--- 番号 0 は展示スロットに入らないもの(増幅用・ボスの鍵など)。
--- **元の区切りを空にして残す形は、空のスロットを隠しても行の高さが残り、大きな空白になった**(2026-10-12 の実機)
--- ので、どの区切りも中身の行数ぶんの高さへ作り直す
--- searching … 検索中。当たりの無い「遺物 1スロット」の見出しも隠す(普段は全部を出すので残す)
-function Archeology_helper_relic_lay_sections(inventory, tree, set_name, entries, searching)
-    local base_name = string.sub(set_name, string.len("sset_") + 1)
-    local tree_group = (g.aoh_relic_section_sets or {})[set_name]
-    if type(tree_group) ~= "string" then
-        local base_cls = GetClass("inven_baseid", base_name)
-        tree_group = base_cls and base_cls.TreeGroup
-    end
-    if not tree_group then
-        return
-    end
-    local treegroup = tree:FindByValue(tree_group)
-    if tree:IsExist(treegroup) == 0 then
-        return
-    end
-    local buckets = {
-        [0] = {},
-        [1] = {},
-        [2] = {},
-        [3] = {}
-    }
-    for _, entry in ipairs(entries) do
-        local exhibit = Archeology_helper_relic_slot_of(entry.sort_key.name)
-        table.insert(buckets[exhibit and exhibit.index or 0], entry)
-    end
-    local created = false
-    for _, k in ipairs({1, 2, 3, 0}) do
-        -- 1 は元の区切りをそのまま使う(見出しの文言だけ変える)
-        local key = k == 1 and base_name or (base_name .. "_aoh" .. k)
-        local section_name = "sset_" .. key
-        local title_name = "ssettitle_" .. key
-        local title_text = Archeology_helper_relic_section_title(k)
-        local section = GET_CHILD_RECURSIVELY(tree, section_name, "ui::CSlotSet")
-        if not section and #buckets[k] > 0 then
-            -- 通常は素の組み立て直しの途中で作ってある(Archeology_helper_INSERT_ITEM_TO_TREE)。
-            -- 無いのは設定を途中で ON にしたときなどで、ここで足すとカテゴリの末尾に付く
-            section = Archeology_helper_relic_make_section(tree, treegroup, base_name, k)
-            created = true
-        end
-        if section then
-            AUTO_CAST(section)
-            local title = GET_CHILD_RECURSIVELY(tree, title_name, "ui::CRichText")
-            -- 畳んでいる区切りは畳んだまま。1 は素の区切り(素が畳んで見出しを btn_plus にする)、
-            -- 足したセクションは作り直すと見出しも作り直されるので、こちらの控え(キャラごと)で見る
-            local folded
-            if k == 1 then
-                folded = title and string.find(title:GetText(), "btn_plus", 1, true) ~= nil
-            else
-                folded = Archeology_helper_section_folded()[key] == true
-            end
-            -- 最後の祭壇を開いている間は、どのセクションも開いて出す(畳んだ状態は覚えたまま、閉じた後に戻る)。
-            -- 展示の出し入れで並べ直すと、1 だけ開いて 2 / 3 が畳まれた状態になって揃わなかった(2026-10-12 の実機)
-            local exhibition = ui.GetFrame("archeology_exhibition")
-            local altar_open = exhibition ~= nil and exhibition:IsVisible() == 1
-            local forced_key = tree:GetName() .. ":" .. key
-            g.aoh_forced_open = g.aoh_forced_open or {}
-            if folded and altar_open then
-                folded = false
-                -- 1 は素の区切りで、畳んだ状態を素が控えている(_invenCatOpenOption)。見た目だけ開くと、
-                -- 祭壇で見出しを押したときに素の控えが逆向きに切り替わるので、素の控えも「開いている」に合わせ、
-                -- 祭壇を閉じたら畳み直す(g.aoh_forced_open)
-                if k == 1 then
-                    INVENTORY_CATEGORY_OPENOPTION_CHANGE(tree, nil, key)
-                    g.aoh_forced_open[forced_key] = true
-                end
-            elseif k == 1 and not altar_open and g.aoh_forced_open[forced_key] then
-                g.aoh_forced_open[forced_key] = nil
-                INVENTORY_CATEGORY_OPENOPTION_CHANGE(tree, nil, key)
-                folded = true
-            end
-            Archeology_helper_relic_rebuild_slotset(inventory, section, buckets[k], folded)
-            -- 空のセクションは見出しごと高さ 0 にして見せない(1 スロットは元の区切りなので、検索中だけ消す)
-            if title then
-                local title_height = title:GetUserIValue("AOH_HEIGHT")
-                -- 1 は素が作った見出しなので、高さの控えが無い。隠す前にここで控える
-                if title_height == 0 and k == 1 then
-                    title_height = title:GetHeight()
-                    title:SetUserValue("AOH_HEIGHT", title_height)
-                end
-                if #buckets[k] == 0 and (k ~= 1 or searching) then
-                    title:Resize(title:GetWidth(), 0)
-                    title:ShowWindow(0)
-                elseif title_height > 0 then
-                    title:Resize(title:GetWidth(), title_height)
-                    title:ShowWindow(1)
-                end
-            end
-            if title then
-                -- 素の SET_SLOTSETTITLE_COUNT と同じ書式。押すと畳む / 開く。
-                -- 1 は素の区切りなので素の SET_INVENTORY_SLOTSET_OPEN。足したセクションは素の処理に渡さない
-                -- (素は畳んだ状態を区切りの名前で覚え、その区切りが無い tree では INVENTORY_CATEGORY_OPENCHECK が
-                --  途中で抜けて、他のカテゴリの畳み状態まで戻らなくなる)
-                title:SetText(string.format("{img %s 20 20} %s (%d)", folded and "btn_plus" or "btn_minus",
-                    title_text, #buckets[k]))
-                title:SetEventScript(ui.LBUTTONUP, k == 1 and "Archeology_helper_section1_toggle" or
-                    "Archeology_helper_section_toggle")
-                title:SetEventScript(ui.DROP, "INVENTORY_ON_DROP")
-                title:SetEventScriptArgString(ui.LBUTTONUP, key)
-            end
-        end
-    end
-    g.aoh_relic_section_sets = g.aoh_relic_section_sets or {}
-    g.aoh_relic_section_sets[set_name] = tree_group
-    if created then
-        -- 素の INVENTORY_TOTAL_LIST_GET の締めと同じ。足した区切りを開き、利用者が畳んだカテゴリは畳み直す
-        tree:OpenNodeAll()
-        INVENTORY_CATEGORY_OPENCHECK(inventory, tree)
-    end
-    tree:InvalidateTree()
-    -- 数が変わったときだけ出す(足し引きのたびに通るので)
-    local counts = string.format("%s 1=%d 2=%d 3=%d その他=%d 作った=%s", tree:GetName(), #buckets[1], #buckets[2],
-        #buckets[3], #buckets[0], tostring(created))
-    g.aoh_relic_section_counts = g.aoh_relic_section_counts or {}
-    if g.aoh_relic_section_counts[tree:GetName()] ~= counts then
-        g.aoh_relic_section_counts[tree:GetName()] = counts
-        g.vlog("archeology_helper: 遺物をセクションに分けた %s", counts)
-    end
-end
-
--- セクション k の見出しの文言(0 = その他)
-function Archeology_helper_relic_section_title(k)
-    local is_jp = g.lang == "Japanese"
-    if k == 0 then
-        return is_jp and "遺物 その他" or "Relics - Other"
-    end
-    return is_jp and string.format("遺物 %dスロット", k) or string.format("Relics - Slot %d", k)
-end
-
--- 1 スロット(素の区切り)の見出しを押したとき。素の SET_INVENTORY_SLOTSET_OPEN をそのまま呼ぶが、
--- 祭壇で開いて出していた区切りなら、利用者が自分で切り替えたので「祭壇を閉じたら畳み直す」をやめる
-function Archeology_helper_section1_toggle(parent, ctrl, key, num)
-    if g.aoh_forced_open and parent then
-        g.aoh_forced_open[parent:GetName() .. ":" .. tostring(key)] = nil
-    end
-    return SET_INVENTORY_SLOTSET_OPEN(parent, ctrl, key, num)
-end
-
--- 足したセクションの見出しを押したときに畳む / 開く。素の SET_INVENTORY_SLOTSET_OPEN と同じく
--- 高さを 0 にして控えた高さへ戻すが、畳んだ状態は素の控え(_invenCatOpenOption)へ書かない
-function Archeology_helper_section_toggle(parent, ctrl, key)
-    local slotset = GET_CHILD_RECURSIVELY(parent, "sset_" .. tostring(key))
-    if not slotset or not ctrl then
-        return
-    end
-    local text = ctrl:GetText()
-    local folded = Archeology_helper_section_folded()
-    if slotset:GetHeight() ~= 0 then
-        slotset:SetUserValue("width", slotset:GetWidth())
-        slotset:SetUserValue("height", slotset:GetHeight())
-        slotset:Resize(0, 0)
-        ctrl:SetText((string.gsub(text, "btn_minus", "btn_plus")))
-        folded[tostring(key)] = true
-    else
-        slotset:Resize(slotset:GetUserIValue("width"), slotset:GetUserIValue("height"))
-        ctrl:SetText((string.gsub(text, "btn_plus", "btn_minus")))
-        folded[tostring(key)] = nil
-    end
-end
-
--- 足したセクションの畳んだ状態。key = 区切りの名前から sset_ を除いたもの。
--- 素の区切り(1 スロット)と揃えて、覚えるのはこのセッションの間だけ(ログインし直すと開く)。
--- 保存すると、ログインし直した後に 1 だけ開いて 2 / 3 が畳まれたままになり、揃わなかった
-function Archeology_helper_section_folded()
-    g.aoh_section_folded = g.aoh_section_folded or {}
-    return g.aoh_section_folded
-end
-
--- セクション k(2 / 3 / 0)の見出しと slotset を作り、treegroup の末尾へ足す
-function Archeology_helper_relic_make_section(tree, treegroup, base_name, k)
-    local key = base_name .. "_aoh" .. k
-    local title = MAKE_INVEN_SLOTSET_NAME(tree, "ssettitle_" .. key, Archeology_helper_relic_section_title(k))
-    -- 空のときに高さ 0 へ畳むので、戻す高さを控える。中身を置くまでは畳んでおく
-    title:SetUserValue("AOH_HEIGHT", title:GetHeight())
-    title:Resize(title:GetWidth(), 0)
-    title:ShowWindow(0)
-    local new_section = MAKE_INVEN_SLOTSET(tree, "sset_" .. key)
-    -- スロットも高さ 0 で始める。空のスロットを隠しても行の高さは残るので、並べ直すまでの間に
-    -- 空の 3 区切りぶんの空白が「遺物」の下に出る(2026-11-04 の実機)。中身の高さは lay_sections が決める
-    new_section:Resize(new_section:GetWidth(), 0)
-    tree:Add(treegroup, title, "ssettitle_" .. key)
-    local handle = tree:Add(treegroup, new_section, "sset_" .. key)
-    local node = tree:GetNodeByTreeItem(handle)
-    if node then
-        node:SetUserValue("IS_ITEM_SLOTSET", 1)
-    end
-    return GET_CHILD_RECURSIVELY(tree, "sset_" .. key, "ui::CSlotSet")
-end
-
--- 区切りのスロットを作り直して items を詰めて置き、高さを中身の行数ぶんにする。
--- 素が検索中に行うのと同じく、RemoveAllChild の後に ExpandRow で行を足す
-function Archeology_helper_relic_rebuild_slotset(inventory, slotset, items, folded)
-    slotset:RemoveAllChild()
-    while slotset:GetSlotCount() < #items do
-        slotset:ExpandRow(true)
-    end
-    local slot_height = 0
-    for i = 0, slotset:GetSlotCount() - 1 do
-        local slot = slotset:GetSlotByIndex(i)
-        INIT_INVEN_SLOT(slot)
-        slot:SetText(' ', 'count', ui.RIGHT, ui.BOTTOM, -2, 1)
-        slot_height = slot:GetHeight()
-        local entry = items[i + 1]
-        if entry then
-            slot:ShowWindow(1)
-            INV_SLOT_UPDATE(inventory, entry.item, slot)
-        else
-            slot:ShowWindow(0)
-        end
-    end
-    slotset:MakeSelectionList()
-    -- 1 行の数とスロットの大きさは素の MAKE_INVEN_SLOTSET と同じ設定(TREE_COL_COUNT / TREE_SLOT_SIZE)。
-    -- 幅は今の幅から取らない(畳んで幅 0 になっている区切りだと 0 を控え、開いても中身が見えなくなる)
-    local cols = math.max(1, tonumber(inventory:GetUserConfig("TREE_COL_COUNT")) or 1)
-    local slot_size = tonumber(inventory:GetUserConfig("TREE_SLOT_SIZE")) or slot_height
-    if slot_height <= 0 then
-        slot_height = slot_size
-    end
-    local width = cols * slot_size
-    local height = math.ceil(#items / cols) * slot_height
-    if folded then
-        -- 畳んだまま。開いたときに戻る大きさだけ今の中身に合わせる(素は "width" / "height" に控えた大きさへ戻す)
-        slotset:SetUserValue("width", width)
-        slotset:SetUserValue("height", height)
-        slotset:Resize(0, 0)
-    else
-        slotset:Resize(width, height)
-    end
-end
-
--- 素の INSERT_ITEM_TO_TREE。素はスロットを位置(invIndex)ではなく区切りの個数で取り、足りなければ自分で
--- 行を増やす(素の `cap == ""` の分岐は、cap が素のどこでも代入されないグローバルなので通らない)。
--- そのため、こちらで詰めて行を減らした区切りへ足されても落ちない。増えた行は 0.3 秒後の並べ直しで詰め直す
-function Archeology_helper_INSERT_ITEM_TO_TREE(frame, tree, inv_item, item_cls, baseidcls)
-    if not Archeology_helper_active() then
-        return g.FUNCS["INSERT_ITEM_TO_TREE"](frame, tree, inv_item, item_cls, baseidcls)
-    end
-    -- 素がこの呼び出しで元の「遺物」の区切りを初めて作るなら、その直後に 2 / 3 / その他を足して
-    -- すぐ下に並べる(後の区切り「遺物管理」などは、この後に素が足すので下に来る)
-    -- 元の「遺物」の区切りがまだ無い = 素がインベントリを組み立て直している途中。並べ直しもここで頼む。
-    -- (INVENTORY_TOTAL_LIST_GET の後のメッセージでは、Mini Addons の置換フックと掛ける順番しだいで
-    --  届かなくなり、マップを移った後に並べ直されなかった。2026-10-12 の実機)
-    -- 区切りの名前は素の INSERT_ITEM_TO_TREE と同じく GET_SLOTSET_NAME から取る(MergedTreeTitle が付くと
-    -- ClassName ではなくそちらが名前になる)
-    local first_relic = false
-    local set_name = nil
-    if baseidcls and baseidcls.ClassName == "Archeology_ArcRelic" then
-        local ok, exists = pcall(function()
-            set_name = GET_SLOTSET_NAME(inv_item.invIndex)
-            return GET_CHILD_RECURSIVELY(tree, set_name, "ui::CSlotSet") ~= nil
-        end)
-        first_relic = ok and not exists and set_name ~= nil
-    end
-    local make_sections = first_relic and (g.aoh_settings.relic_section or 1) == 1
-    if first_relic then
-        Archeology_helper_relic_sort_request(true)
-    end
-    local results = {g.FUNCS["INSERT_ITEM_TO_TREE"](frame, tree, inv_item, item_cls, baseidcls)}
-    if make_sections then
-        local ok, err = pcall(function()
-            local treegroup = tree:FindByValue(baseidcls.TreeGroup)
-            local key = string.sub(set_name, string.len("sset_") + 1)
-            for _, k in ipairs({2, 3, 0}) do
-                Archeology_helper_relic_make_section(tree, treegroup, key, k)
-            end
-            -- 区切りの名前 → カテゴリ(TreeGroup)。lay_sections がカテゴリを引くのに使う
-            g.aoh_relic_section_sets = g.aoh_relic_section_sets or {}
-            g.aoh_relic_section_sets[set_name] = baseidcls.TreeGroup
-        end)
-        if not ok then
-            g.vlog("{#FF6347}archeology_helper: 遺物のセクションを作れなかった %s{/}", tostring(err))
-        end
-    end
-    return table.unpack(results)
+    return nil
 end
 
 -- ===== 遺物のツールチップの効果を折り返す =====
@@ -2669,34 +1937,6 @@ function Archeology_helper_ARCH_DENTER_ON_OPEN(frame, msg, arg_str, arg_num)
     return table.unpack(results)
 end
 
--- ===== 遺物分解の「所持 / 獲得予定 / 分解後」を正しく出す =====
--- 素の ARCH_DECOMP_REWARD_SUMMARY は窓の userconfig(REWARD_LINE_FORMAT = "%s %s개")を string.format に渡すが、
--- 日本語版ではこの値が**翻訳辞書の ID のまま**返るので %s が埋まらず、表示のときに訳されて
--- 「%s %s個」がそのまま出る(2026-10-12 の実機)。素を呼ぶ前に、窓の userconfig を
--- dictionary.ReplaceDicIDInCompStr で訳した文に置き換えておく(素の処理はそのまま)。
--- 確認の窓の CONFIRM_REWARDS も同じ作りなので一緒に直す
-function Archeology_helper_ARCH_DECOMP_REWARD_SUMMARY(frame, rewards, mode)
-    if Archeology_helper_active() and frame and frame:GetUserValue("AOH_CONFIG_FIXED") ~= "YES" then
-        local ok, err = pcall(function()
-            for _, key in ipairs({"REWARD_LINE_FORMAT", "REWARD_LINE_SEPARATOR", "CONFIRM_REWARDS"}) do
-                local raw = frame:GetUserConfig(key)
-                local text = dictionary.ReplaceDicIDInCompStr(raw)
-                if type(text) == "string" and text ~= "" and text ~= raw then
-                    frame:SetUserConfig(key, text)
-                    g.vlog("archeology_helper: 遺物分解の %s を訳した文へ置き換えた %s → %s", key, tostring(raw), text)
-                else
-                    g.vlog("archeology_helper: 遺物分解の %s は置き換えなし(%s)", key, tostring(raw))
-                end
-            end
-            frame:SetUserValue("AOH_CONFIG_FIXED", "YES")
-        end)
-        if not ok then
-            g.vlog("{#FF6347}archeology_helper: 遺物分解の書式を直せなかった %s{/}", tostring(err))
-        end
-    end
-    return g.FUNCS["ARCH_DECOMP_REWARD_SUMMARY"](frame, rewards, mode)
-end
-
 -- 探査ポータルの入場画面を閉じたとき(素の ARCH_DENTER_CLOSE_UI。× / ESC / 入場 / ポータルが消えたとき)
 function Archeology_helper_ARCH_DENTER_CLOSE_UI(keep_confirm)
     local results = {g.FUNCS["ARCH_DENTER_CLOSE_UI"](keep_confirm)}
@@ -2704,8 +1944,6 @@ function Archeology_helper_ARCH_DENTER_CLOSE_UI(keep_confirm)
     if not ok then
         g.vlog("{#FF6347}archeology_helper: インベントリを元に戻せなかった %s{/}", tostring(err))
     end
-    -- 見た目だけ畳んでいた遺物のセクションを、今の中身の大きさで置き直す
-    Archeology_helper_relic_sort_request(true)
     return table.unpack(results)
 end
 
@@ -2721,19 +1959,20 @@ function Archeology_helper_focus_window_open()
 end
 
 -- ===== 最後の祭壇・探査ポータルの入場画面を開いている間は、インベントリをアーキオロジーだけにする =====
--- インベントリに「アーキオロジー」のタブは無く、アーキオロジーの区分は「その他」タブの中にある
--- (inven_baseid の InvenTabName = Etc)。そこで祭壇を開いたら「その他」タブへ切り替え、
--- アーキオロジー以外のカテゴリを畳む。閉じたら、切り替える前のタブと、こちらが畳んだカテゴリを戻す。
--- 畳む・開くは素と同じ tree:OpenNode(node, 開く?, true)。
+-- 2026-12-25 のインベントリ刷新で「その他」タブとカテゴリの tree が無くなり、代わりに素のフィルター
+-- (インベントリ下の「フィルター」ボタン。addon.ipf/inventory/inventory.lua の INV_SELECT_QUICK_FILTER /
+-- INV_SELECT_FILTER_DETAIL)が入った。フィルターに合わないアイテムは薄く表示され、選ぶと当たりのある
+-- 最初のバッグへ切り替わる(_INV_UPDATE_SEARCH_TABS の goFirst)。これを素の関数のまま使う。
+-- * 祭壇 … 「アーキオロジー」(INV_GET_ITEM_TAG の 'Archeology')
+-- * 探査ポータルの入場画面 … さらに細目を「探査・ポータル」('Portal'。入れるアイテムがある)
+-- 閉じたら、切り替える前のフィルター・細目・バッグに戻す。ただし開いている間に利用者が自分で
+-- フィルターを変えていたら、そちらを残す(戻すのは、こちらが入れたフィルターのままのときだけ)。
 function Archeology_helper_ARCHEOLOGY_EXHIBITION_OPEN(frame)
     local results = {g.FUNCS["ARCHEOLOGY_EXHIBITION_OPEN"](frame)}
     if Archeology_helper_active() and (g.aoh_settings.exhibit_focus or 1) == 1 then
         -- 素はこの中でインベントリを開くので、開き終わってから切り替える
         ReserveScript("Archeology_helper_exhibit_focus()", 0.3)
     end
-    -- 祭壇を開いている間はセクションをどれも開いて出すので、開き終わってから置き直す。
-    -- 素がインベントリを開いた時点ではまだ祭壇が見えておらず、畳んだまま並べてしまうことがあった
-    Archeology_helper_relic_sort_request(true)
     return table.unpack(results)
 end
 
@@ -2743,19 +1982,27 @@ function Archeology_helper_ARCHEOLOGY_EXHIBITION_CLOSE(frame)
     if not ok then
         g.vlog("{#FF6347}archeology_helper: インベントリを元に戻せなかった %s{/}", tostring(err))
     end
-    -- 閉じたら、利用者が畳んだセクションを畳み直す
-    Archeology_helper_relic_sort_request(true)
     return table.unpack(results)
 end
 
--- 「その他」タブの tree(アーキオロジーの区分が入るタブ)
-function Archeology_helper_exhibit_tree(inventory)
-    for _, entry in ipairs(Archeology_helper_inventory_trees(inventory)) do
-        if entry.type_str == "Etc" then
-            return entry.tree
-        end
+-- 素のフィルターの今の値(素の _INV_QUICK_FILTER と同じく、未設定は 'All')
+function Archeology_helper_inventory_filter(inventory)
+    local filter = inventory:GetUserValue("INV_QUICK_FILTER")
+    local detail = inventory:GetUserValue("INV_FILTER_DETAIL")
+    if filter == nil or filter == "" or filter == "None" then
+        filter = "All"
     end
-    return nil
+    if detail == nil or detail == "" or detail == "None" then
+        detail = "All"
+    end
+    return filter, detail
+end
+
+-- 素のフィルター関数へ渡すボタン。素は UI 選択モード(キーボード操作)のときだけ、渡したボタンへ
+-- フォーカスを移す(UI_KEYBOARD_FOCUS_CONTROL)。nil を渡さないよう、素がフィルターを閉じたときに
+-- フォーカスを戻す先と同じ「フィルター」ボタン(inventory_option)を渡す
+function Archeology_helper_inventory_filter_button(inventory)
+    return GET_CHILD_RECURSIVELY(inventory, "inventory_option")
 end
 
 function Archeology_helper_exhibit_focus()
@@ -2763,170 +2010,80 @@ function Archeology_helper_exhibit_focus()
     if not Archeology_helper_focus_window_open() or not inventory or inventory:IsVisible() == 0 then
         return
     end
-    local tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-    local tree = Archeology_helper_exhibit_tree(inventory)
-    if not tab or not tree then
-        return
-    end
-    AUTO_CAST(tab)
-    AUTO_CAST(tree)
-    local etc_index = nil
-    for i, type_str in ipairs(g_invenTypeStrList or {}) do
-        if type_str == "Etc" then
-            etc_index = i - 1
+    if not INV_SELECT_QUICK_FILTER or not INV_SELECT_FILTER_DETAIL then
+        if not g.aoh_focus_missing_logged then
+            g.aoh_focus_missing_logged = true
+            g.vlog("{#FF6347}archeology_helper: 素のインベントリのフィルター(INV_SELECT_QUICK_FILTER)が無いので、アーキオロジーだけにできない{/}")
         end
-    end
-    if not etc_index then
         return
     end
-    -- 戻す先は最初に切り替えたときだけ控える(組み立て直しの後に畳み直すときは控え直さない)
+    local denter = ui.GetFrame("archeology_dungeon_enter")
+    local want_detail = (denter and denter:IsVisible() == 1) and "Portal" or "All"
+    local filter, detail = Archeology_helper_inventory_filter(inventory)
+    local tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
+    if tab then
+        AUTO_CAST(tab)
+    end
+    -- 戻す先は最初に切り替えたときだけ控える(祭壇から入場画面へ続けて開いたときは控え直さない)
     if not g.aoh_exhibit_saved then
         g.aoh_exhibit_saved = {
-            tab = tab:GetSelectItemIndex(),
-            closed = {}
+            filter = filter,
+            detail = detail,
+            tab = tab and tab:GetSelectItemIndex() or nil
         }
     end
-    -- 既に「その他」なら選び直さない(選び直すと素が組み立て直し、それを受けてまたここへ来る)
-    if tab:GetSelectItemIndex() ~= etc_index then
-        tab:SelectTab(etc_index)
+    local button = Archeology_helper_inventory_filter_button(inventory)
+    if filter ~= "Archeology" then
+        INV_SELECT_QUICK_FILTER(inventory, button, "Archeology")
     end
-    local closed = 0
-    for i = 1, ui.inventory.GetInvenGroupNameCount() do
-        local group_name = ui.inventory.GetInvenGroupNameByIndex(i - 1)
-        local treegroup = tree:FindByValue(group_name)
-        local node = treegroup and tree:IsExist(treegroup) == 1 and tree:GetNodeByTreeItem(treegroup)
-        if node then
-            if group_name == "Archeology" then
-                tree:OpenNode(node, true, true)
-            elseif node:GetIsOpen() then
-                tree:OpenNode(node, false, true)
-                g.aoh_exhibit_saved.closed[group_name] = true
-                closed = closed + 1
-            end
-        end
+    if want_detail ~= "All" and detail ~= want_detail then
+        INV_SELECT_FILTER_DETAIL(inventory, button, want_detail)
     end
-    -- 探査ポータルの入場画面では、アーキオロジーの中も「探査・ポータル」だけにする(入れるアイテムがそこにある)
-    local folded = 0
-    local denter = ui.GetFrame("archeology_dungeon_enter")
-    if denter and denter:IsVisible() == 1 then
-        g.aoh_exhibit_saved.sections = g.aoh_exhibit_saved.sections or {}
-        for _, key in ipairs(Archeology_helper_archeology_section_keys()) do
-            -- 入場画面を開いてから利用者が自分で開いた区切りは、置き直しの後も畳み直さない
-            local user_opened = (g.aoh_exhibit_saved.user_opened or {})[key]
-            if key ~= "Archeology_ArcPortal" and not user_opened and Archeology_helper_focus_fold(tree, key) then
-                g.aoh_exhibit_saved.sections[key] = true
-                folded = folded + 1
-            end
-        end
-    end
-    g.vlog("archeology_helper: 祭壇か入場画面を開いたのでインベントリをアーキオロジーだけにした(タブ %d → %d、畳んだカテゴリ %d / 区切り %d)",
-        g.aoh_exhibit_saved.tab, etc_index, closed, folded)
-end
-
--- アーキオロジーのカテゴリにある区切りの名前(sset_ / ssettitle_ の後ろ)。素の区切り(inven_baseid の
--- TreeGroup = Archeology。MergedTreeTitle があればそちら)と、こちらで足した遺物のセクション
-function Archeology_helper_archeology_section_keys()
-    local keys = {}
-    local list, count = GetClassList("inven_baseid")
-    for i = 0, (count or 0) - 1 do
-        local cls = GetClassByIndexFromList(list, i)
-        if cls and cls.TreeGroup == "Archeology" then
-            keys[#keys + 1] = cls.MergedTreeTitle ~= "NO" and cls.MergedTreeTitle or cls.ClassName
-        end
-    end
-    for set_name in pairs(g.aoh_relic_section_sets or {}) do
-        for _, k in ipairs({2, 3, 0}) do
-            keys[#keys + 1] = string.sub(set_name, string.len("sset_") + 1) .. "_aoh" .. k
-        end
-    end
-    return keys
-end
-
--- 入場画面を開いている間だけ区切りを畳む。素の畳む処理(SET_INVENTORY_SLOTSET_OPEN)は使わない
--- (素は畳んだ状態を控えに残すので、閉じた後も畳まれたままになる)。見た目だけ高さ 0 にし、
--- 見出しを押したら見た目だけ開くようにして、閉じたら元に戻す。畳んだら true
-function Archeology_helper_focus_fold(tree, key)
-    local slotset = GET_CHILD_RECURSIVELY(tree, "sset_" .. key)
-    local title = GET_CHILD_RECURSIVELY(tree, "ssettitle_" .. key)
-    if not slotset or not title or slotset:GetHeight() == 0 then
-        return false
-    end
-    slotset:SetUserValue("AOH_FOCUS_W", slotset:GetWidth())
-    slotset:SetUserValue("AOH_FOCUS_H", slotset:GetHeight())
-    slotset:Resize(0, 0)
-    title:SetText((string.gsub(title:GetText(), "btn_minus", "btn_plus")))
-    title:SetEventScript(ui.LBUTTONUP, "Archeology_helper_focus_toggle")
-    title:SetEventScriptArgString(ui.LBUTTONUP, key)
-    return true
-end
-
--- 入場画面を開いている間に、畳んだ区切りの見出しを押したとき。見た目だけ開き、閉じたときに戻す対象から外す
-function Archeology_helper_focus_toggle(parent, ctrl, key)
-    local slotset = GET_CHILD_RECURSIVELY(parent, "sset_" .. tostring(key))
-    if not slotset or not ctrl then
-        return
-    end
-    Archeology_helper_focus_unfold(parent, tostring(key))
-    if g.aoh_exhibit_saved then
-        if g.aoh_exhibit_saved.sections then
-            g.aoh_exhibit_saved.sections[tostring(key)] = nil
-        end
-        g.aoh_exhibit_saved.user_opened = g.aoh_exhibit_saved.user_opened or {}
-        g.aoh_exhibit_saved.user_opened[tostring(key)] = true
-    end
-end
-
--- 見た目だけ畳んだ区切りを元の大きさへ戻し、見出しを押したときの処理も素(か、こちらのセクション)へ戻す
-function Archeology_helper_focus_unfold(tree, key)
-    local slotset = GET_CHILD_RECURSIVELY(tree, "sset_" .. key)
-    local title = GET_CHILD_RECURSIVELY(tree, "ssettitle_" .. key)
-    if not slotset or not title then
-        return
-    end
-    if slotset:GetHeight() == 0 and slotset:GetUserIValue("AOH_FOCUS_H") > 0 then
-        slotset:Resize(slotset:GetUserIValue("AOH_FOCUS_W"), slotset:GetUserIValue("AOH_FOCUS_H"))
-        title:SetText((string.gsub(title:GetText(), "btn_plus", "btn_minus")))
-    end
-    local script = "SET_INVENTORY_SLOTSET_OPEN"
-    if string.find(key, "_aoh%d$") then
-        script = "Archeology_helper_section_toggle"
-    elseif (g.aoh_relic_section_sets or {})["sset_" .. key] then
-        script = "Archeology_helper_section1_toggle"
-    end
-    title:SetEventScript(ui.LBUTTONUP, script)
-    title:SetEventScriptArgString(ui.LBUTTONUP, key)
+    g.aoh_exhibit_saved.applied_filter = "Archeology"
+    g.aoh_exhibit_saved.applied_detail = (want_detail ~= "All") and want_detail or
+                                             (filter == "Archeology" and detail or "All")
+    local new_filter, new_detail = Archeology_helper_inventory_filter(inventory)
+    g.vlog(
+        "archeology_helper: 祭壇か入場画面を開いたのでインベントリのフィルターをアーキオロジーにした(%s/%s → %s/%s、バッグ %s → %s)",
+        filter, detail, new_filter, new_detail, tostring(g.aoh_exhibit_saved.tab),
+        tostring(tab and tab:GetSelectItemIndex()))
 end
 
 function Archeology_helper_exhibit_unfocus()
     local saved = g.aoh_exhibit_saved
-    g.aoh_exhibit_saved = nil
     if not saved then
         return
     end
+    g.aoh_exhibit_saved = nil
     local inventory = ui.GetFrame("inventory")
-    if not inventory then
+    if not inventory or not INV_SELECT_QUICK_FILTER then
         return
     end
-    local tree = Archeology_helper_exhibit_tree(inventory)
-    if tree then
-        AUTO_CAST(tree)
-        for key in pairs(saved.sections or {}) do
-            Archeology_helper_focus_unfold(tree, key)
-        end
-        for group_name in pairs(saved.closed) do
-            local treegroup = tree:FindByValue(group_name)
-            local node = treegroup and tree:IsExist(treegroup) == 1 and tree:GetNodeByTreeItem(treegroup)
-            if node then
-                tree:OpenNode(node, true, true)
-            end
+    local filter, detail = Archeology_helper_inventory_filter(inventory)
+    if filter ~= saved.applied_filter or detail ~= saved.applied_detail then
+        g.vlog("archeology_helper: 開いている間にフィルターが変わった(%s/%s)ので、そのまま残す", filter, detail)
+        return
+    end
+    local button = Archeology_helper_inventory_filter_button(inventory)
+    if saved.filter == "All" then
+        INV_RESET_QUICK_FILTER(inventory)
+    else
+        INV_SELECT_QUICK_FILTER(inventory, button, saved.filter)
+        if saved.detail ~= "All" then
+            INV_SELECT_FILTER_DETAIL(inventory, button, saved.detail)
         end
     end
+    -- フィルターを選ぶと素が当たりのあるバッグへ切り替えるので、開く前のバッグへ戻す
     local tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-    if tab then
+    if tab and saved.tab and saved.tab >= 0 then
         AUTO_CAST(tab)
-        tab:SelectTab(saved.tab)
+        if tab:GetSelectItemIndex() ~= saved.tab then
+            tab:SelectTab(saved.tab)
+        end
     end
-    g.vlog("archeology_helper: 祭壇か入場画面を閉じたのでインベントリを戻した(タブ %d)", saved.tab)
+    local new_filter, new_detail = Archeology_helper_inventory_filter(inventory)
+    g.vlog("archeology_helper: 祭壇か入場画面を閉じたのでインベントリのフィルターを戻した(→ %s/%s、バッグ %s)",
+        new_filter, new_detail, tostring(saved.tab))
 end
 -- archeology_helper ここまで
 

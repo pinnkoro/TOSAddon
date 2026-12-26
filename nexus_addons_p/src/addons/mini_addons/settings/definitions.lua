@@ -215,6 +215,9 @@ local MAIN_FRAME_SETTINGS = {{
     text_jp = "ヘアアクセサリーのエンチャント自動付与を使いやすく",
     text_kr = "헤어 액세서리 자동 인챈트 사용성 개선",
     text_en = "Hair Accessory Auto-Enchant UX improved",
+    updated = "2.29.0",
+    updated_note_jp = "2026-12-25 で素に連続付与が入ったので、素の連続付与の上で希望オプション・目標ランク・演出を待たずに実行が効くように作り直しました",
+    updated_note_en = "Rebuilt on top of the game's own repeat enchant added on 2026-12-25; wanted options, target rank and skip-animation now ride on it"
     -- 「更新」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
     -- 古くなった updated は 2〜3 版で消すこと(残すと印だらけになって意味を失う)。
 }, {
@@ -236,9 +239,9 @@ local MAIN_FRAME_SETTINGS = {{
     text_en = "Sort abilities in skill order",
     -- 「NEW」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
     since = "2.4.0",
-    updated = "2.6.0",
-    updated_note_jp = "特性の窓を閉じているときにも並べ替えが走っていたのをやめました。装備を替えたときの引っかかりが減ります",
-    updated_note_en = "Stopped sorting while the ability window is closed. Changing equipment stutters less"
+    updated = "2.29.0",
+    updated_note_jp = "2026-12-25 の新しい特性欄に合わせて直しました(「全特性」の表示で並べ替えます)",
+    updated_note_en = "Fixed for the new ability panel (2026-12-25); sorting applies to the All Traits view"
 }, {
     name = "fragmentation",
     text_jp = "アイテム破片化の枠を拡張し、耳飾りを細かく絞り込む",
@@ -273,7 +276,10 @@ local MAIN_FRAME_SETTINGS = {{
     name = "party_buff",
     text_jp = "PTメンバーのバフを非表示",
     text_kr = "파티원 버프 숨기기",
-    text_en = "Hide buffs for party members"
+    text_en = "Hide buffs for party members",
+    updated = "2.29.0",
+    updated_note_jp = "2026-12-25 のゲームのアップデート後、PT メンバーのバフが隠れなかったのを直しました。一度も設定していないバフは、一覧の見た目どおり表示します",
+    updated_note_en = "Fixed party member buffs not being hidden after the 2026-12-25 update. Buffs you never set are now shown, as the list displays them"
 }, {
     name = "channel_display",
     text_jp = "チャンネル表示のズレを修正(日本語版)",
@@ -291,13 +297,13 @@ local MAIN_FRAME_SETTINGS = {{
     text_en = "Always play BGM in the city"
 }, {
     name = "icor_status_search",
-    text_jp = "インベントリの検索を拡張(イコルのステータス・遺物の効果でも検索) 半角スペースでor検索",
-    text_kr = "인벤토리 검색 확장(아이커 능력치·유물 효과로도 검색) 반각 공백으로 OR 검색",
-    text_en = "Extended inventory search (also matches Icor status and relic effects) OR search using half-width spaces",
+    text_jp = "インベントリの検索を拡張(イコルのステータス・遺物の効果でも検索) ※2026-12-25 の新しいインベントリでは効きません",
+    text_kr = "인벤토리 검색 확장(아이커 능력치·유물 효과로도 검색) ※2026-12-25 새 인벤토리에서는 작동하지 않습니다",
+    text_en = "Extended inventory search (also matches Icor status and relic effects) *Does not work with the new inventory (2026-12-25)",
     -- 「更新」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
-    updated = "2.25.0",
-    updated_note_jp = "ONのとき、ゲームのアップデート後にインベントリの個数が(0)のままになり、アイテムの並びに空白が空いて見つからなくなる不具合を直しました",
-    updated_note_en = "Fixed a bug after the latest game update where, while this was on, inventory counts stayed at (0) and items were pushed apart by empty rows"
+    updated = "2.29.0",
+    updated_note_jp = "2026-12-25 のインベントリ刷新で、この機能は乗せる先が無くなったため効かなくなりました(素の名前検索のままになります)",
+    updated_note_en = "This no longer works since the inventory was rebuilt in the 2026-12-25 update (the standard name search is used)"
 }, {
     name = "velnice",
     text_jp = "ヴェルニケの以前の階層を覚える",
@@ -535,9 +541,9 @@ local SUB_FRAME_SETTINGS = {
         text_en = "Claim siege rewards and refresh the guild storage (weekly, after Sun 7 PM)",
         -- 「NEW」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
         since = "2.13.0",
-        updated = "2.13.1",
-        updated_note_jp = "1 日 1 回から週 1 回(日曜 19:00 以降)に変え、ギルド長なら封鎖戦ランキングの報酬(3 体ぶん)も受け取ってから保管箱を更新するようにしました",
-        updated_note_en = "Now runs weekly (after Sunday 7 PM) instead of daily, and the guild master also claims the siege ranking rewards (all three bosses) before refreshing the storage"
+        updated = "2.29.0",
+        updated_note_jp = "2026-12-25 のゲームのアップデート後、封鎖戦の報酬の受け取り済みをボスごとに確かめるようにしました",
+        updated_note_en = "After the 2026-12-25 update, siege rewards are now checked as claimed per boss"
     }}
 }
 

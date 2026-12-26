@@ -8,9 +8,11 @@ end
 function Job_change_helper_frame_init()
     if g.settings.job_change_helper.use == 0 then
         local inventory = ui.GetFrame('inventory')
-        local toggle = GET_CHILD(inventory, "Job_change_helper_toggle")
+        -- 作る名前は小文字始まり(job_change_helper_toggle)。以前は大文字始まりの名前を消そうとしていて消えていなかった
+        local toggle = GET_CHILD(inventory, "job_change_helper_toggle")
         if toggle then
-            DESTROY_CHILD_BYNAME(inventory, "Job_change_helper_toggle")
+            DESTROY_CHILD_BYNAME(inventory, "job_change_helper_toggle")
+            g.inventory_toolbar_layout()
         end
         local changejob = ui.GetFrame("changejob")
         local jobTreeBox = GET_CHILD_RECURSIVELY(changejob, "jobTreeBox")
@@ -22,20 +24,19 @@ function Job_change_helper_frame_init()
     end
     local inventory = ui.GetFrame('inventory')
     DO_WEAPON_SLOT_CHANGE(inventory, 1)
-    local toggle = inventory:CreateOrGetControl("button", "job_change_helper_toggle", 388, 345, 25, 30)
+    -- 置き場所はタイトル帯(g.inventory_toolbar_layout が並べる)
+    local toggle = inventory:CreateOrGetControl("button", "job_change_helper_toggle", 0, 0, 30, 30)
     AUTO_CAST(toggle)
     if not g.job_change_helper_mode then
         toggle:SetSkinName("test_red_button")
         toggle:Resize(30, 30)
-        toggle:SetPos(388, 345)
         toggle:SetText("{img equipment_info_btn_mark2 30 25}")
         toggle:SetEventScript(ui.LBUTTONUP, "Job_change_helper_unequip")
         toggle:SetTextTooltip(g.lang == "Japanese" and "{ol}装備を全部外します{nl}ペットも外します" or
                                   "{ol}Remove all equipment{nl}The companion is also removed")
     else
         toggle:SetSkinName("baseyellow_btn")
-        toggle:Resize(35, 35)
-        toggle:SetPos(388, 342)
+        toggle:Resize(34, 34)
         toggle:SetText("{ol}{img equipment_info_btn_mark2 30 25}")
         toggle:SetEventScript(ui.LBUTTONUP, "Job_change_helper_equip")
         toggle:SetEventScript(ui.RBUTTONUP, "Job_change_helper_modechange")
@@ -43,6 +44,7 @@ function Job_change_helper_frame_init()
                                   "{ol}直前に脱いだ装備を全部着けます。{nl}外したペットも呼び戻します{nl}右クリックでモードを強制クリア" or
                                   "{ol}Equip all gear that was just unequipped{nl}The removed companion is re-summoned{nl}Right-click to force-clear the mode")
     end
+    g.inventory_toolbar_layout()
     local changejob = ui.GetFrame("changejob")
     if changejob then
         local jobTreeBox = GET_CHILD_RECURSIVELY(changejob, "jobTreeBox")
