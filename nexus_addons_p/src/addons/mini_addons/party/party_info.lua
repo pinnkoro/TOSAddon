@@ -112,3 +112,36 @@ function Mini_addons_PARTYINFO_AVOID_BUFF_OVERLAP(frame, ctrl, ...)
             y, frame:GetWidth(), frame:GetHeight(), pushed and tostring(pushed + 4) or "そのまま")
     end
 end
+
+-- 素の REFRESH_PARTYINFO_TAB が最後で落ちても、PT 情報の組み立てを止めない。
+--
+-- 2026-12-26 に実機で、マップ移動(チャンネル変更を含む)の後から PT 情報が空のままになった。
+-- 素の ON_PARTYINFO_UPDATE は先頭で REFRESH_PARTYINFO_TAB を呼び、その**末尾**の
+-- ショートカットキーの取得(summonsinfo の GetUserConfig / config.GetHotKeyElementIndex /
+-- config.GetHotKeyElementAttributeForConfig(<番号>, "Key") のどれか)がネイティブのエラー「Key」で落ちる
+-- (呼び出しの通過記録で、PARTYINFO_CONTROLSET_AUTO_ALIGN を抜けた後・
+-- SUMMONSINFO_BUTTON_TOOLTIP_CHANGE の前で落ちていることを確かめた)。落ちると
+-- ON_PARTYINFO_UPDATE がそこで止まり、メンバーの行が 1 つも作られない。HP やバフの更新のたびに
+-- 素が組み直しを試みるので、同じエラーが 1 秒に何度も出続ける。
+--
+-- 落ちる箇所より前(タブの切り替え・窓の表示・行の整列)は済んでいるので、ここでは素を呼んで
+-- 失敗を受け止めるだけにする。飛ぶのは最後の 1 行(召喚獣情報のボタンのツールチップに
+-- ショートカットキーの文字を入れる処理)だけで、守っているものは無い。素の本文は写さない。
+function Mini_addons_REFRESH_PARTYINFO_TAB(...)
+    local origin = g.FUNCS["REFRESH_PARTYINFO_TAB"]
+    if type(origin) ~= "function" then
+        return
+    end
+    local results = {pcall(origin, ...)}
+    if results[1] then
+        return select(2, table.unpack(results))
+    end
+    g.refresh_partyinfo_tab_failed = (g.refresh_partyinfo_tab_failed or 0) + 1
+    if g.refresh_partyinfo_tab_failed == 1 then
+        -- 判断材料: ショートカットキーの番号が引けているか(引けていなければ素のバグの形が確定する)
+        local ok_idx, idx = pcall(config.GetHotKeyElementIndex, "ID", "PartyMemberInfo")
+        core_g.vlog("{#FF6347}mini_addons: 素の REFRESH_PARTYINFO_TAB が失敗したので受け止めた: %s " ..
+                        "(PartyMemberInfo の番号=%s %s){/}", tostring(results[2]), tostring(idx),
+            ok_idx and "" or "(番号の取得も失敗)")
+    end
+end
