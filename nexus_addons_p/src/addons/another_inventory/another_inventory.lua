@@ -178,6 +178,13 @@ function another_inventory_on_init()
     g.setup_hook_and_event(g.addon, "INVENTORY_OPEN", "Another_inventory_INVENTORY_OPEN", true)
     g.setup_hook(Another_inventory_ITEM_EQUIP_MSG, "ITEM_EQUIP_MSG")
     g.setup_hook_and_event(g.addon, "INV_FIXED_FIT_ALL", "Another_inventory_INV_FIXED_FIT_ALL", true)
+    -- 素がバッグを選び直すと(検索で当たったバッグへ移る など)、タブがそのバッグの枠をまた出す。
+    -- 一覧は窓を縮めたぶん素の枠より短いので、出た枠の下の端が一覧と下の段の間から覗く
+    g.setup_hook_and_event(g.addon, "INV_FIXED_ON_TAB_CHANGED", "Another_inventory_INV_FIXED_ON_TAB_CHANGED", true)
+    -- 武器セットのボタンを素の F1 の武器セット(選択中)とそろえる
+    if type(DO_WEAPON_SLOT_CHANGE) == "function" then
+        g.setup_hook_and_event(g.addon, "DO_WEAPON_SLOT_CHANGE", "Another_inventory_DO_WEAPON_SLOT_CHANGE", true)
+    end
     if g.settings.another_inventory.list_mode == 1 and inventory:IsVisible() == 1 then
         Another_inventory_show(true)
     end
@@ -748,30 +755,54 @@ function Another_inventory_weapon_set_button(box, set, x, y, w, h)
     btn:ShowWindow(1)
 end
 
+-- 押したセットを素の「選択中の武器セット」にする。素のキャラクター情報(F1)の武器セットと同じ値
+-- (装備の窓 INV_EQUIP_FRAME_NAME の CURRENT_WEAPON_INDEX)を素の DO_WEAPON_SLOT_CHANGE で書くので、
+-- F1 の「選択中」も一緒に動く。ボタンの描き直しは DO_WEAPON_SLOT_CHANGE の後ろのフックで行う
 function Another_inventory_weapon_set_click(frame, ctrl, str, set)
-    g.another_inventory_weapon_set_chosen = set
-    g.vlog("another_inventory: 右クリックで装備する武器のセットを %d にした", set)
-    local box = ctrl:GetParent()
-    if box then
-        for _, n in ipairs({1, 2}) do
-            local btn = box:GetChild("ainv_wset_" .. n)
-            if btn then
-                Another_inventory_weapon_set_button(box, n, btn:GetX(), btn:GetY(), btn:GetWidth(), btn:GetHeight())
-            end
-        end
+    if type(DO_WEAPON_SLOT_CHANGE) ~= "function" then
+        g.vlog("{#FF6347}another_inventory: 素の DO_WEAPON_SLOT_CHANGE が無いので武器セットを選べない{/}")
+        return
     end
+    local ok, err = pcall(DO_WEAPON_SLOT_CHANGE, Another_inventory_equip_frame(), set)
+    g.vlog("another_inventory: 武器セットを %d にした(素の選択中 %s)%s", set, tostring(Another_inventory_weapon_set_selected()),
+        ok and "" or (" 失敗 " .. tostring(err)))
+    Another_inventory_weapon_set_repaint(ui.GetFrame("inventory"))
 end
 
--- 武器セットのボタンで選んでいるセット。押していなければ今手に持っているセット
--- (素の状態の窓と同じ読み方: GetActiveWeaponLine が 1 ならサブ側 = 2)。
--- 押した選択はインベントリを開き直すまで(Another_inventory_INVENTORY_OPEN で消す)。
--- 一度決めた番号を持ち続けると、ゲームの機能で持ち替えた後も古いセットへ装備してしまう
+function Another_inventory_equip_frame()
+    return type(INV_EQUIP_FRAME_NAME) == "string" and ui.GetFrame(INV_EQUIP_FRAME_NAME) or nil
+end
+
+-- 素の「選択中の武器セット」(1 / 2)。素がまだ決めていなければ nil
+function Another_inventory_weapon_set_selected()
+    local frame = Another_inventory_equip_frame()
+    local index = frame and frame:GetUserIValue("CURRENT_WEAPON_INDEX") or 0
+    if index == 1 or index == 2 then
+        return index
+    end
+    return nil
+end
+
+-- ボタンに出すセット。素の F1 と同じ読み方(素の STATUS_F1_ACTION_WEAPON_SET):
+-- 選択中の武器セットがあればそれ、無ければ手に持っているセット(GetActiveWeaponLine が 1 ならサブ側 = 2)
 function Another_inventory_weapon_set_current()
-    if g.another_inventory_weapon_set_chosen then
-        return g.another_inventory_weapon_set_chosen
+    local selected = Another_inventory_weapon_set_selected()
+    if selected then
+        return selected
     end
     local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine() or 0
     return line == 1 and 2 or 1
+end
+
+-- F1 の武器セット・武器の持ち替えのキーなどで素が選択中のセットを変えたら、ボタンも描き直す
+function Another_inventory_DO_WEAPON_SLOT_CHANGE()
+    if not Another_inventory_active() then
+        return
+    end
+    local inventory = ui.GetFrame("inventory")
+    if inventory and inventory:IsVisible() == 1 then
+        Another_inventory_weapon_set_repaint(inventory)
+    end
 end
 
 -- 武器セットのボタンを描き直す(持ち替えたとき、押していなければ表示も持っている側へ移す)
@@ -792,8 +823,8 @@ function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click,
     if slot_name == nil and from_right_click and inv_item then
         local spot = Another_inventory_weapon_spot(inv_item)
         if spot then
-            g.vlog("another_inventory: 右クリックの武器を武器セット %d(%s)へ装備する", g.another_inventory_weapon_set_chosen,
-                spot)
+            g.vlog("another_inventory: 右クリックの武器を武器セット %s(%s)へ装備する",
+                tostring(Another_inventory_weapon_set_selected()), spot)
             slot_name = spot
         end
     end
@@ -801,9 +832,9 @@ function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click,
 end
 
 function Another_inventory_weapon_spot(inv_item)
-    -- ボタンを押していない間は素に任せる(素は部位を渡さず、手に持っている側へ入れる)
-    if not Another_inventory_active() or not g.another_inventory_weapon_set_chosen or
-        not Another_inventory_view_visible() then
+    -- 素が選択中の武器セットを決めていなければ素に任せる(素は部位を渡さず、手に持っている側へ入れる)
+    local set = Another_inventory_weapon_set_selected()
+    if not Another_inventory_active() or not set or not Another_inventory_view_visible() then
         return nil
     end
     local obj = GetIES(inv_item:GetObject())
@@ -815,9 +846,9 @@ function Another_inventory_weapon_spot(inv_item)
     -- 「主装備を先に着用する必要があります」で弾かれていた)。
     local default = TryGetProp(obj, "DefaultEqpSlot", "None")
     local hand = type(default) == "string" and string.match(default, "^(%u%u)") or nil
-    local sub = g.another_inventory_weapon_set_chosen == 2
+    local sub = set == 2
     g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s -> %s (セット %d)", tostring(default),
-        tostring(hand), g.another_inventory_weapon_set_chosen)
+        tostring(hand), set)
     if hand == "RH" then
         return sub and "RH_SUB" or "RH"
     elseif hand == "LH" then
@@ -1441,12 +1472,38 @@ function Another_inventory_INV_FIXED_NAMED_TAB_SELECT()
     Another_inventory_show(false)
 end
 
+function Another_inventory_INV_FIXED_ON_TAB_CHANGED(frame)
+    if not Another_inventory_active() or g.settings.another_inventory.list_mode ~= 1 or
+        not Another_inventory_view_visible() then
+        return
+    end
+    local inventory = ui.GetFrame("inventory")
+    local group = inventory and inventory:GetChild("inventoryGbox")
+    if not group then
+        return
+    end
+    local shown = {}
+    local count = tonumber(INV_TAB_COUNT) or 10
+    for t = 0, count do
+        local key = t < count and tostring(t) or "over"
+        local gbox = group:GetChild("invFixedGbox_" .. key)
+        if gbox and gbox:IsVisible() == 1 then
+            shown[#shown + 1] = key
+        end
+    end
+    if #shown == 0 then
+        return
+    end
+    Another_inventory_vanilla_bags(inventory, false, true)
+    g.vlog("another_inventory: 一覧を出している間に素がバッグを選び直したので、出てきた枠を隠し直した (%s)",
+        table.concat(shown, ","))
+end
+
 function Another_inventory_INVENTORY_OPEN()
     if not Another_inventory_active() then
         return
     end
     Another_inventory_update_button()
-    g.another_inventory_weapon_set_chosen = nil
     if g.settings.another_inventory.list_mode == 1 then
         Another_inventory_show(true)
     end
