@@ -19,15 +19,35 @@
 --     「素のバッグの枠でない所から来た品物」を装備欄からのドラッグとみなして item.UnEquip を呼ぶので、
 --     一覧の枠から一覧へ落としたものは自前の受け口(Another_inventory_on_drop)で止める。
 --   * 素の検索(SEARCH_CAP)に合わない品物は、一覧では薄くせずに出さない。
+--   * 一覧の上に装備の枠を 2 段で出す(旧来のインベントリの上にあった装備欄。キャラの絵は出さない)。
+--     枠は素の装備の部品(controlset の common_itemslotSet)をそのまま置き、並びだけ詰め直す。
+--     描くのは素の STATUS_EQUIP_SLOT_SET(装備の窓に渡す関数を inventory に渡す)なので、
+--     右クリックで外す(STATUS_SLOT_RBTNDOWN)・一覧から枠へ落として装備(STATUS_SLOT_DROP)・
+--     ツールチップは素の装備欄と同じ経路を通る。枠から一覧へ落とすと外す(素の INVENTORY_ON_DROP)。
 
 -- 一覧の窓の部品の名前。ボタンは inventory の子、一覧は inventoryGbox の子
 --   ainv_root(素のバッグの枠と同じ位置・大きさ)
+--     ├ ainv_equip(上。装備の枠 2 段)
 --     ├ ainv_jump(左の列。カテゴリへ飛ぶボタン)
 --     └ ainv_view(右。スクロールする一覧)
 g.AINV_BTN = "ainv_toggle_btn"
 g.AINV_ROOT = "ainv_root"
 g.AINV_JUMP = "ainv_jump"
 g.AINV_VIEW = "ainv_view"
+g.AINV_EQUIP = "ainv_equip"
+-- 装備の枠の並び。文字列は装備の部位(素の部品の名前)、"|" は区切りの隙間。
+-- 武器は素の部品が WEAPON_bg / SW_bg の中にあるので、入れ物ごと動かす
+g.AINV_EQUIP_ROWS = {{{
+    box = "WEAPON_bg",
+    spots = {"RH", "LH"}
+}, {
+    box = "SW_bg",
+    spots = {"RH_SUB", "LH_SUB"}
+}, "|", "SHIRT", "PANTS", "GLOVES", "BOOTS"},
+                     {"EARRING", "NECK", "RING1", "RING2", "SEAL", "|", "CORE", "ARK", "SHOULDER", "BELT", "RELIC"}}
+g.AINV_EQUIP_SLOT = 54 -- 装備の枠の大きさ(素は 50 / 60 が混ざっているのでそろえる)
+g.AINV_EQUIP_GAP = 4
+g.AINV_EQUIP_SEP = 14 -- "|" の幅
 g.AINV_JUMP_W = 48 -- 左の列の幅(タブ絵 40 + スクロールバーにかからない余白)
 g.AINV_JUMP_STEP = 50 -- タブ絵(高さ 55)の送り。旧来の Another Warehouse と同じ
 g.AINV_SCROLL_W = 22 -- 一覧の右のスクロールバーのぶん
@@ -60,7 +80,8 @@ function another_inventory_on_init()
     g.inventory_toolbar_layout()
     -- 品物が動いたら一覧を作り直す(一覧を出しているときだけ)
     for _, msg in ipairs({"INV_ITEM_ADD", "INV_ITEM_REMOVE", "INV_ITEM_POST_REMOVE", "INV_ITEM_CHANGE_COUNT",
-                          "INV_ITEM_LIST_GET", "ITEM_PROP_UPDATE", "UPDATE_LOCK_STATE", "EQUIP_ITEM_LIST_GET"}) do
+                          "INV_ITEM_LIST_GET", "ITEM_PROP_UPDATE", "UPDATE_LOCK_STATE", "EQUIP_ITEM_LIST_GET",
+                          "EQUIP_ITEM_LIST_UPDATE"}) do
         g.register_msg(msg, "Another_inventory_on_item_msg")
     end
     -- 素の検索・フィルタを掛け直したら、一覧も絞り直す
@@ -141,6 +162,9 @@ function Another_inventory_show(on)
         local root = group:GetChild(g.AINV_ROOT)
         if root then
             root:ShowWindow(0)
+            -- 装備の枠は素の部位の名前(RH など)を持つので、隠すだけでなく外す
+            -- (素が inventory の中を名前で探したときに、隠れた枠が見つからないように)
+            DESTROY_CHILD_BYNAME(root, g.AINV_EQUIP)
         end
         Another_inventory_vanilla_bags(inventory, true)
         g.vlog("another_inventory: バッグ表示に戻した")
@@ -153,6 +177,7 @@ function Another_inventory_show(on)
     Another_inventory_vanilla_bags(inventory, false)
     group:GetChild(g.AINV_ROOT):ShowWindow(1)
     Another_inventory_build(view, true)
+    Another_inventory_equip_redraw(inventory)
 end
 
 -- 素のバッグの枠(invFixedGbox_0〜N-1 と、あふれの invFixedGbox_over)を隠す / 戻す。
@@ -248,21 +273,160 @@ function Another_inventory_view(inventory)
     root:EnableHitTest(1)
     root:EnableScrollBar(0)
     root:SetEventScript(ui.DROP, "Another_inventory_on_drop")
-    local jump = root:CreateOrGetControl("groupbox", g.AINV_JUMP, 0, 0, g.AINV_JUMP_W, h)
+    local equip_h = Another_inventory_equip_panel(root, w)
+    local list_h = h - equip_h
+    local jump = root:CreateOrGetControl("groupbox", g.AINV_JUMP, 0, equip_h, g.AINV_JUMP_W, list_h)
     AUTO_CAST(jump)
+    jump:SetOffset(0, equip_h)
+    jump:Resize(g.AINV_JUMP_W, list_h)
     jump:SetSkinName("None")
     jump:EnableScrollBar(1)
     jump:SetScrollBarSkinName("tos_renewal_vscroll")
-    local view = root:CreateOrGetControl("groupbox", g.AINV_VIEW, g.AINV_JUMP_W + 2, 0, w - g.AINV_JUMP_W - 2, h)
+    local view = root:CreateOrGetControl("groupbox", g.AINV_VIEW, g.AINV_JUMP_W + 2, equip_h,
+        w - g.AINV_JUMP_W - 2, list_h)
     AUTO_CAST(view)
-    view:SetOffset(g.AINV_JUMP_W + 2, 0)
-    view:Resize(w - g.AINV_JUMP_W - 2, h)
+    view:SetOffset(g.AINV_JUMP_W + 2, equip_h)
+    view:Resize(w - g.AINV_JUMP_W - 2, list_h)
     view:SetSkinName("None")
     view:EnableHitTest(1)
     view:EnableScrollBar(1)
     view:SetScrollBarSkinName("tos_renewal_vscroll")
     view:SetEventScript(ui.DROP, "Another_inventory_on_drop")
     return view
+end
+
+-- 一覧の上の装備の枠を作り、その高さを返す。作れなければ 0(一覧だけ出す)。
+-- 素の部品(common_itemslotSet)を置き、使う部位だけを g.AINV_EQUIP_ROWS の並びへ詰め直して、
+-- 残り(外形の欄・キャラの絵・武器の入れ替えボタン・装備したときの光など)は隠す
+function Another_inventory_equip_panel(root, w)
+    local s, gap, sep = g.AINV_EQUIP_SLOT, g.AINV_EQUIP_GAP, g.AINV_EQUIP_SEP
+    local rows = g.AINV_EQUIP_ROWS
+    local h = gap + #rows * (s + gap) + gap
+    local panel = root:CreateOrGetControlSet("common_itemslotSet", g.AINV_EQUIP, 0, 0)
+    if not panel then
+        g.vlog("{#FF6347}another_inventory: 素の common_itemslotSet が作れないので装備の枠は出さない{/}")
+        return 0
+    end
+    AUTO_CAST(panel)
+    panel:SetGravity(ui.LEFT, ui.TOP)
+    panel:SetOffset(0, 0)
+    panel:Resize(w, h)
+    local box = panel:GetChild("gbox_Equipped")
+    if not box then
+        g.vlog("{#FF6347}another_inventory: 素の gbox_Equipped が無いので装備の枠は出さない{/}")
+        DESTROY_CHILD_BYNAME(root, g.AINV_EQUIP)
+        return 0
+    end
+    AUTO_CAST(box)
+    Another_inventory_equip_place(box, 0, 0, w, h)
+    local keep = {gbox_Equipped = true}
+    local placed = 0
+    for r, row in ipairs(rows) do
+        local row_w = 0
+        for _, entry in ipairs(row) do
+            if entry == "|" then
+                row_w = row_w + sep
+            else
+                local n = type(entry) == "table" and #entry.spots or 1
+                row_w = row_w + n * (s + gap)
+            end
+        end
+        local x = math.max(0, math.floor((w - row_w) / 2))
+        local y = gap + (r - 1) * (s + gap)
+        for _, entry in ipairs(row) do
+            if entry == "|" then
+                x = x + sep
+            elseif type(entry) == "table" then
+                -- 武器: 入れ物(WEAPON_bg / SW_bg)を枠 2 つぶんの大きさにして、中に並べる
+                local holder = GET_CHILD_RECURSIVELY(box, entry.box)
+                if holder then
+                    keep[entry.box] = true
+                    Another_inventory_equip_place(holder, x, y, #entry.spots * (s + gap) - gap, s)
+                    for i, spot in ipairs(entry.spots) do
+                        placed = placed + Another_inventory_equip_spot(holder, spot, (i - 1) * (s + gap), 0, keep)
+                    end
+                end
+                x = x + #entry.spots * (s + gap)
+            else
+                placed = placed + Another_inventory_equip_spot(box, entry, x, y, keep)
+                -- 遺物・コアの管理を開く小さなボタンは枠の下の角へ
+                local manager = (entry == "RELIC" and "relic_manager") or (entry == "CORE" and "core_manager")
+                local pic = manager and box:GetChild(manager)
+                if pic then
+                    keep[manager] = true
+                    Another_inventory_equip_place(pic, entry == "RELIC" and (x + s - 22) or (x - 4), y + s - 22, 26, 26)
+                end
+                x = x + s + gap
+            end
+        end
+    end
+    -- 使わない部品を隠す(panel の直下・gbox_Equipped と武器の入れ物の中)
+    local hidden = 0
+    for _, parent in ipairs({panel, box, GET_CHILD_RECURSIVELY(box, "WEAPON_bg"), GET_CHILD_RECURSIVELY(box, "SW_bg")}) do
+        AUTO_CAST(parent)
+        for i = 0, parent:GetChildCount() - 1 do
+            local child = parent:GetChildByIndex(i)
+            if child and not keep[child:GetName()] then
+                child:ShowWindow(0)
+                hidden = hidden + 1
+            end
+        end
+    end
+    if g.another_inventory_equip_logged ~= placed and
+        g.vlog("another_inventory: 装備の枠 %d 部位を並べた(隠した部品 %d 高さ %d)", placed, hidden, h) then
+        g.another_inventory_equip_logged = placed
+    end
+    return h
+end
+
+-- 部位 1 つ(枠と、空のときの下絵 <部位>_bg)を置く。置けたら 1
+function Another_inventory_equip_spot(parent, spot, x, y, keep)
+    local slot = parent:GetChild(spot)
+    if not slot then
+        return 0
+    end
+    keep[spot] = true
+    Another_inventory_equip_place(slot, x, y, g.AINV_EQUIP_SLOT, g.AINV_EQUIP_SLOT)
+    slot:ShowWindow(1)
+    local bg = parent:GetChild(spot .. "_bg")
+    if bg then
+        keep[spot .. "_bg"] = true
+        Another_inventory_equip_place(bg, x, y, g.AINV_EQUIP_SLOT, g.AINV_EQUIP_SLOT)
+    end
+    return 1
+end
+
+function Another_inventory_equip_place(ctrl, x, y, w, h)
+    ctrl:SetGravity(ui.LEFT, ui.TOP)
+    ctrl:SetMargin(x, y, 0, 0)
+    ctrl:SetOffset(x, y)
+    ctrl:Resize(w, h)
+end
+
+-- 装備の枠を素の関数で描き直す(枠が無ければ何もしない)
+function Another_inventory_equip_redraw(inventory)
+    if not inventory or not GET_CHILD_RECURSIVELY(inventory, g.AINV_EQUIP) then
+        return
+    end
+    local ok, err = pcall(STATUS_EQUIP_SLOT_SET, inventory)
+    if not ok then
+        g.vlog("{#FF6347}another_inventory: 素の STATUS_EQUIP_SLOT_SET で失敗 %s{/}", tostring(err))
+    end
+end
+
+-- 持ち上げた品物が一覧の上の装備の枠から来たか
+function Another_inventory_from_equip(lift)
+    local ctrl = lift and lift:GetParent()
+    for _ = 1, 8 do
+        if not ctrl then
+            return false
+        end
+        if ctrl:GetName() == g.AINV_EQUIP then
+            return true
+        end
+        ctrl = ctrl:GetParent()
+    end
+    return false
 end
 
 function Another_inventory_view_visible()
@@ -608,7 +772,9 @@ function Another_inventory_fill_slot(inventory, slot, inv_item, item_cls)
 end
 
 -- 一覧への落とし先。インベントリの中から来たもの(一覧の枠・素のバッグの枠)は何もしない。
--- それ以外(装備欄・チーム倉庫・倉庫など)は素の INVENTORY_ON_DROP へ渡す。そのとき落とし先は
+-- ただし一覧の上の装備の枠から来たものは外す(素の INVENTORY_ON_DROP が、同じ窓の
+-- 素のバッグの枠でない所から来たものを item.UnEquip する。素の装備欄から落としたときと同じ)。
+-- それ以外(装備欄・チーム倉庫・倉庫など)も素の INVENTORY_ON_DROP へ渡す。そのとき落とし先は
 -- 一覧の groupbox にする(素は「枠でない所に落とした」とみなし、倉庫からは今のバッグへ入れる)
 function Another_inventory_on_drop(frame, ctrl, str, num)
     local lift = ui.GetLiftIcon()
@@ -617,6 +783,11 @@ function Another_inventory_on_drop(frame, ctrl, str, num)
     end
     local from = lift:GetTopParentFrame()
     if from and from:GetName() == "inventory" then
+        if Another_inventory_from_equip(lift) then
+            g.vlog("another_inventory: 装備の枠から一覧へ落としたので外す")
+            INVENTORY_ON_DROP(frame, Another_inventory_view_visible() or ctrl, str, num)
+            return
+        end
         g.vlog("another_inventory: 一覧の中では並べ替えない(素のバッグ表示で動かしてください)")
         return
     end
@@ -666,6 +837,7 @@ function Another_inventory_refresh(view)
     local visible = Another_inventory_view_visible()
     if visible then
         Another_inventory_build(visible, false)
+        Another_inventory_equip_redraw(visible:GetTopParentFrame())
     end
     return 0
 end
