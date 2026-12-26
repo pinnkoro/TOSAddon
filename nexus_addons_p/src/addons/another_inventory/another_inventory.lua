@@ -28,8 +28,8 @@ g.AINV_BTN = "ainv_toggle_btn"
 g.AINV_ROOT = "ainv_root"
 g.AINV_JUMP = "ainv_jump"
 g.AINV_VIEW = "ainv_view"
-g.AINV_JUMP_W = 76 -- 左の列の幅
-g.AINV_JUMP_BTN_H = 34
+g.AINV_JUMP_W = 48 -- 左の列の幅(タブ絵 40 + スクロールバーにかからない余白)
+g.AINV_JUMP_STEP = 50 -- タブ絵(高さ 55)の送り。旧来の Another Warehouse と同じ
 g.AINV_SCROLL_W = 22 -- 一覧の右のスクロールバーのぶん
 -- 見出しの高さ・字下げ
 g.AINV_HEADER_H = 30
@@ -237,22 +237,12 @@ function Another_inventory_build_jump(view, tags, header_y)
     end
     AUTO_CAST(jump)
     jump:RemoveAllChild()
-    local w = g.AINV_JUMP_W - 4
+    -- 絵は旧来のインベントリのタブ絵(g.INV_TAG_ICONS。Another Warehouse の左のタブと同じ)
     for i, entry in ipairs(tags) do
-        local btn = jump:CreateOrGetControl("button", "ainv_jump_" .. entry.tag, 2, (i - 1) * (g.AINV_JUMP_BTN_H + 3),
-            w, g.AINV_JUMP_BTN_H)
-        AUTO_CAST(btn)
-        local selected = g.another_inventory_jumped == entry.tag
-        -- 皮と文字色は Another Warehouse の左のタブと同じ(素の _INV_SET_FILTER_BUTTON_STYLE に合わせたもの)
-        btn:SetSkinName(selected and "inv_bag_paper_selected_Default" or "inv_bag_paper")
-        btn:SetClickSound("inven_arrange")
-        btn:EnableTextOmitByWidth(1)
-        btn:SetTextMaxWidth(w - 4)
-        btn:SetTextAlign("center", "center")
-        btn:SetText("{s14}{b}" .. (selected and "{#FFF3DE}" or "{#322419}") .. entry.label .. "{/}{/}")
-        btn:SetTextTooltip(string.format("{@st59}%s (%d)", entry.label, entry.count))
-        btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_jump_click")
-        btn:SetEventScriptArgString(ui.LBUTTONUP, entry.tag)
+        local pic = g.inv_tag_icon_tab(jump, "ainv_jump_" .. entry.tag, 2, (i - 1) * g.AINV_JUMP_STEP, entry.tag,
+            g.another_inventory_jumped == entry.tag, string.format("%s (%d)", entry.label, entry.count))
+        pic:SetEventScript(ui.LBUTTONUP, "Another_inventory_jump_click")
+        pic:SetEventScriptArgString(ui.LBUTTONUP, entry.tag)
     end
     g.another_inventory_header_y = header_y
 end
@@ -271,12 +261,9 @@ function Another_inventory_jump_click(frame, ctrl, tag, num)
     local jump = root and root:GetChild(g.AINV_JUMP)
     if jump then
         for i = 0, jump:GetChildCount() - 1 do
-            local btn = jump:GetChildByIndex(i)
-            local this = btn:GetName() == "ainv_jump_" .. tag
-            AUTO_CAST(btn)
-            btn:SetSkinName(this and "inv_bag_paper_selected_Default" or "inv_bag_paper")
-            local label = Another_inventory_label(string.sub(btn:GetName(), string.len("ainv_jump_") + 1))
-            btn:SetText("{s14}{b}" .. (this and "{#FFF3DE}" or "{#322419}") .. label .. "{/}{/}")
+            local pic = jump:GetChildByIndex(i)
+            local this_tag = string.sub(pic:GetName(), string.len("ainv_jump_") + 1)
+            g.inv_tag_icon_tab(jump, pic:GetName(), pic:GetX(), pic:GetY(), this_tag, this_tag == tag)
         end
     end
     g.vlog("another_inventory: %s へ飛んだ(y=%d)", tag, y)

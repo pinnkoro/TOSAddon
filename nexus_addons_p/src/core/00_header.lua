@@ -1956,6 +1956,50 @@ function g.inventory_toolbar_layout()
     end
 end
 
+-- ===== 分類のタブの絵(旧来のインベントリのタブ絵) =====
+-- 2026-12-25 のパッチで素のインベントリは文字のフィルタになったが、旧来のタブ絵
+-- (ui.ipf/baseskinset/baseskinset.xml の inventory_* / alchemy_item_tab。38x61、押した絵は *_clicked)は
+-- クライアントに残っている。分類(INV_GET_ITEM_TAG のタグ)ごとに絵を当てて、Another Warehouse の左のタブと
+-- Another Inventory の左の列で使う。**素の分類は旧来のタブと 1 対 1 ではない**ので、近い絵を当てている:
+--   外形 = 鎧の絵(defense) / 入場券 = 巻物の絵(recipe) / 製造 = 錬金の絵(alchemy_item_tab) /
+--   コイン = TP の絵(premium) / 考古学 = 聖物の絵(relic_gem)
+-- 表に無いタグ(素が足したもの)は「すべて」の絵にする(名前はツールチップで出す)。
+g.INV_TAG_ICONS = {
+    All = "inventory_main",
+    Favorite = "inventory_favorite",
+    Equip = "inventory_equip",
+    Gem = "inventory_gem",
+    Card = "inventory_card",
+    Look = "inventory_defense",
+    Growth = "inventory_material",
+    Entry = "inventory_recipe",
+    Consume = "inventory_supplies",
+    Craft = "alchemy_item_tab",
+    Coin = "inventory_premium",
+    Life = "inventory_housing",
+    Archeology = "inventory_relic_gem",
+    Quest = "inventory_quest",
+    Other = "inventory_main"
+}
+g.INV_TAG_ICON_W = 40 -- 旧来の Another Warehouse と同じ大きさ(素の絵は 38x61)
+g.INV_TAG_ICON_H = 55
+
+-- 分類のタブ(絵)を作る / 選び直す。押したときの処理は呼び出し側で付ける
+function g.inv_tag_icon_tab(parent, name, x, y, tag, selected, tooltip)
+    local image = g.INV_TAG_ICONS[tag] or g.INV_TAG_ICONS.All
+    local pic = parent:CreateOrGetControl("picture", name, x, y, g.INV_TAG_ICON_W, g.INV_TAG_ICON_H)
+    AUTO_CAST(pic)
+    pic:SetOffset(x, y)
+    pic:SetEnableStretch(1)
+    pic:SetImage(selected and (image .. "_clicked") or image)
+    pic:EnableHitTest(1)
+    pic:SetClickSound("inven_arrange")
+    if tooltip then
+        pic:SetTextTooltip("{@st59}" .. tooltip)
+    end
+    return pic
+end
+
 -- 旧来のインベントリの分類タブ(inventype_Tab。0=全部 1=装備 4=カード 6=ジェム …)を選ぶ。
 -- 2026-12-25 のパッチで inventype_Tab は「バッグの番号」の隠しタブになった(inventory.xml で visible="false"、
 -- 素の inventory.lua は GetSelectItemIndex をバッグの番号として読む)。分類のつもりで選ぶと
