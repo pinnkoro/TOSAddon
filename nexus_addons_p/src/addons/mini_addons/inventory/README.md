@@ -13,7 +13,7 @@
 | ファイル | 設定キー | 内容 |
 | --- | --- | --- |
 | [inventory_op_pop.lua](inventory_op_pop.lua) | `chat_new_btn` | アイテムを掴んだときにチャットへアイテムリンクを貼る。チャットが出ていないとき・CTRL 押下中は何もしない |
-| [ikor_search.lua](ikor_search.lua) | `icor_status_search` | 素の `INVENTORY_TOTAL_LIST_GET` を呼び、検索中だけ一覧を絞って、イコルのステータス・遺物（`Arc_`）の効果名でも当てる。**半角スペース区切りで OR 検索** |
+| [ikor_search.lua](ikor_search.lua) | `icor_status_search` | **2026-12-25 の新しいインベントリでは効かない。** 素の検索が全部並べて当たらない枠を薄くする方式（local の `_INV_SEARCH_MATCH`）になり、横取りできなくなった。今は素へ流し、ON なら赤字ログを 1 回出すだけ（以前はイコルのステータス・遺物（`Arc_`）の効果名でも当て、半角スペース区切りで OR 検索していた） |
 | [coin_auto_use.lua](coin_auto_use.lua) | `coin_use` | 傭兵団コイン・女神コイン・王国再建団コインなどを取得時に自動で使う（対象は `COIN_ITEM`） |
 | [inventory_open.lua](inventory_open.lua) | `inventory_mod` | インベントリを開いたときのスロットまわりの改造 |
 

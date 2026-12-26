@@ -21,6 +21,8 @@ function Mini_addons_WEEKLY_BOSS_REWARD()
     if g.settings.reward_switch == 1 then
         week_num = WEEKLY_BOSS_RANK_WEEKNUM_NUMBER() - 1
     end
+    core_g.vlog("mini_addons: ボスレ報酬 自動受取り week=%d 先週分=%s 済み=%s", week_num,
+        tostring(g.settings.reward_switch == 1), tostring(g.wbreward == true))
     if week_num ~= 0 then
         weekly_boss.RequestAcceptAbsoluteRewardAll(week_num)
         if not g.wbreward then
@@ -46,6 +48,10 @@ function Mini_addons_WEEKLY_BOSS_RANK_REWARD(indun_info)
     AUTO_CAST(classtype_tab)
     classtype_tab:SelectTab(g.index)
     if g.index <= 4 then
+        -- 2026-12-25 のパッチで WEEKLY_BOSS_DATA_REUQEST(jobOverride) に引数が増えたが、省略してよい。
+        -- 素(addon.ipf/induninfo/induninfo.lua)は tonumber(jobOverride) が nil なら
+        -- WEEKLY_BOSS_RANK_JOBID_NUMBER()(= classtype_tab の選択)を使い、タブのクリックや
+        -- INDUNINFO_V3_CLASS_CLICK も引数無しで呼んでいる。上で classtype_tab を選んでいるので同じ経路
         WEEKLY_BOSS_DATA_REUQEST()
         classtype_tab:RunUpdateScript("Mini_addons_WEEKLY_BOSS_RANK_GET_REWARD", 1.0)
         return 1
@@ -64,6 +70,7 @@ function Mini_addons_WEEKLY_BOSS_RANK_GET_REWARD(classtype_tab)
     local indun_info = ui.GetFrame("induninfo")
     local classtype_tab = GET_CHILD_RECURSIVELY(indun_info, "classtype_tab")
     AUTO_CAST(classtype_tab)
+    core_g.vlog("mini_addons: ボスレ順位報酬 week=%d 系統タブ=%d 順位=%s", week_num, g.index, tostring(myrank))
     if myrank ~= 0 and myrank <= 100 then
         weekly_boss.RequestAccpetRankingReward(week_num, myrank)
         indun_info:ShowWindow(0)

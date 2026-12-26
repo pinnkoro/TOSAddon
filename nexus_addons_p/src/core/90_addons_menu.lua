@@ -1363,6 +1363,44 @@ end
 local SYSMENU_FRAME_NAME = "sysmenu"
 local SYSMENU_BTN_NAME = "system"
 local SYSMENU_LIST_FRAME = "addons_menu_sysmenu_list"
+-- 新しい HUD の形(コンテキストメニュー)で出すときの名前と最小幅(addons_menu_sysmenu_open_context)
+local SYSMENU_CTX_NAME = "ADDONS_MENU_SYSMENU"
+local SYSMENU_CTX_MIN_W = 246 -- 素のグループと同じ最小幅
+-- 右クリックで閉じた直後の RBUTTONUP で開き直さないための間(秒)。
+-- 素は「押した瞬間にコンテキストメニューが閉じる → 離したときに開く」を
+-- SYSMENU_HUD_GROUP_CLOSED で見分けている。こちらは閉じた時刻で見分ける
+local SYSMENU_CTX_REOPEN_GUARD = 0.3
+
+-- 2026-12-25 のパッチで右下のアイコン列が作り直され、ボタンは sysmenu 直下の 15 個から
+-- 子の groupbox "hudMenuDock" に入った 6 個のグループボタン(hudGroup_*)になった。
+-- 旧来の "system" も残っているが、素の SYSMENU_HUD_SYNC が SetAlpha(0) / EnableHitTest(0) で
+-- 見えなく・押せなくしている(sysmenu.lua の hudMenuLegacy)。そちらへ右クリックを付けても
+-- 誰も押せないので、新しい "hudGroup_system" を優先する。LBtnUpScp は旧来と同じ
+-- ui.ToggleFrame('apps') なので、左クリックの包み方はそのまま使える。
+-- 旧来の作りのクライアント(dock が無い)では従来どおり "system" を使う。
+local SYSMENU_DOCK_NAME = "hudMenuDock"
+local SYSMENU_HUD_BTN_NAME = "hudGroup_system"
+
+-- 右クリックを付けるボタンと、その画面座標を返す。取れなければ nil。
+-- 新しいボタンは dock の子なので GetX() は dock からの相対値になる。画面座標は GetGlobalX() で取る
+-- (素の SYSMENU_HUD_POSITION_BALLOONS も吹き出しの位置合わせにこれを使っている)。
+local function addons_menu_sysmenu_button(sysmenu)
+    if not sysmenu then
+        return nil
+    end
+    local dock = GET_CHILD(sysmenu, SYSMENU_DOCK_NAME)
+    local hud_btn = dock and GET_CHILD(dock, SYSMENU_HUD_BTN_NAME)
+    if hud_btn then
+        AUTO_CAST(hud_btn)
+        return hud_btn, hud_btn:GetGlobalX(), hud_btn:GetGlobalY(), SYSMENU_HUD_BTN_NAME
+    end
+    local btn = GET_CHILD(sysmenu, SYSMENU_BTN_NAME)
+    if btn then
+        AUTO_CAST(btn)
+        return btn, sysmenu:GetX() + btn:GetX(), sysmenu:GetY() + btn:GetY(), SYSMENU_BTN_NAME
+    end
+    return nil
+end
 
 -- 一覧のアイコンの大きさと配置間隔。システムメニュー(apps)の実寸に合わせてある。
 -- 定義は ui.ipf の fixframe/apps/apps.xml:
@@ -1425,12 +1463,14 @@ end
 -- 右クリックの案内を足したツールチップ。characters_item_serch が inven ボタンへ
 -- 同じことをしているので、書式(1 行目に元の説明、2 行目に右クリックの案内)を揃える。
 local function addons_menu_sysmenu_tooltip(lang)
+    -- **1 行にすること。** 新しい HUD の一覧はボタンのすぐ上に出るので、2 行の案内だと
+    -- 一覧の一番下の行がツールチップに隠れる(実機で確認。素の 1 行の案内なら一覧の下の余白に収まる)
     if lang == "Japanese" then
-        return "{@st59}システムメニュー (ESC){nl}右クリック: Addons Menu"
+        return "{@st59}システムメニュー (ESC) / 右クリック: Addons Menu"
     elseif lang == "kr" then
-        return "{@st59}시스템 메뉴 (ESC){nl}Right click: Addons Menu"
+        return "{@st59}시스템 메뉴 (ESC) / Right click: Addons Menu"
     end
-    return "{@st59}System Menu (ESC){nl}Right click: Addons Menu"
+    return "{@st59}System Menu (ESC) / Right click: Addons Menu"
 end
 
 function _G.addons_menu_attach_to_sysmenu()
@@ -1439,12 +1479,11 @@ function _G.addons_menu_attach_to_sysmenu()
         g.vlog("addons_menu: sysmenu が取れないので右クリックを付けられない")
         return false
     end
-    local btn = GET_CHILD(sysmenu, SYSMENU_BTN_NAME)
+    local btn, _, _, btn_name = addons_menu_sysmenu_button(sysmenu)
     if not btn then
-        g.vlog("addons_menu: sysmenu の %s が取れない", SYSMENU_BTN_NAME)
+        g.vlog("addons_menu: sysmenu の %s も %s も取れない", SYSMENU_HUD_BTN_NAME, SYSMENU_BTN_NAME)
         return false
     end
-    AUTO_CAST(btn)
     -- 左クリックは「元の処理をそのまま行い、加えてこちらの一覧を閉じる」ようにしたいので、
     -- 元のスクリプト文字列を控えてから包む。実機では "ui.ToggleFrame('apps')" が入っている。
     -- 控えるのは自前の関数を入れる前だけ。付け直し(マップ移動ごと)で自分自身を
@@ -1464,7 +1503,7 @@ function _G.addons_menu_attach_to_sysmenu()
     -- ログは初回だけにして、マップ移動のたびに 1 行増えるのを避ける。
     if not g.addons_menu_sysmenu_attached then
         g.addons_menu_sysmenu_attached = true
-        g.vlog("addons_menu: sysmenu の %s に右クリックを設定した", SYSMENU_BTN_NAME)
+        g.vlog("addons_menu: sysmenu の %s に右クリックを設定した", btn_name)
     end
     return true
 end
@@ -1547,6 +1586,20 @@ end
 -- "system" ボタンの右クリックで開く一覧。ボタンの真下に、右端を揃えて出す。
 -- ボタンは画面右上の端に居るので、右へ伸ばすと画面外に出る。
 function _G.addons_menu_sysmenu_toggle()
+    -- 新しい HUD の形(コンテキストメニュー)は、右クリックを押した瞬間に素が閉じる。
+    -- 閉じた直後の RBUTTONUP で開き直すと「閉じられない」ので、その押下は閉じるだけにする
+    local closed_at = g.addons_menu_ctx_closed_at
+    if closed_at and imcTime.GetAppTime() - closed_at < SYSMENU_CTX_REOPEN_GUARD then
+        g.addons_menu_ctx_closed_at = nil
+        return
+    end
+    -- 開いたままなら閉じるだけ(右クリックでは素が閉じないため)
+    if g.addons_menu_ctx_open then
+        g.addons_menu_ctx_open = nil
+        ui.CloseAllContextMenu()
+        g.vlog("addons_menu: 右クリックでシステムメニューの一覧を閉じた(新しい HUD の形)")
+        return
+    end
     local existing = ui.GetFrame(SYSMENU_LIST_FRAME)
     if existing and existing:IsVisible() == 1 then
         addons_menu_sysmenu_close()
@@ -1555,11 +1608,109 @@ function _G.addons_menu_sysmenu_toggle()
     _G.addons_menu_sysmenu_open()
 end
 
+-- ===== 新しいシステムメニュー(2026-12-25〜)の見た目で出す =====
+--
+-- 新しい右下の HUD は、グループボタン(hudGroup_*)を押すと**ネイティブのコンテキストメニュー**で
+-- 一覧を出す(素の SYSMENU_HUD_OPEN_GROUP。addon.ipf/sysmenu/sysmenu.lua)。
+--   * ui.CreateContextMenu(名前, '{s26} {/}', ...) … 題名の行を空けておく
+--   * skin は 'blackbox_op_50'
+--   * 行は「{img アイコン 24 28}  名前」の文字列を ui.AddContextMenuItem で足す
+--   * 見出しの帯・区切り線・位置合わせは素の HUD_MENU_LAYOUT_POPUP(ui.ipf/fixframe/apps/apps.lua)
+-- Addons Menu も同じ部品で組み、ほかのグループと同じ見た目で出す。
+-- 並べ方の設定(向き / 折り返す数)は旧来のアイコン一覧のためのものなので、こちらでは使わない。
+-- (定数 SYSMENU_CTX_* は toggle より前で使うので、SYSMENU_LIST_FRAME の隣で定義している)
+
+-- コンテキストメニューの行を押したとき。項目の関数は旧来の一覧と同じく
+-- (frame, ctrl, str, num) で呼ぶ。frame / ctrl はシステムメニューとボタンを渡す
+function _G.addons_menu_ctx_click(func_name)
+    local func = _G[func_name]
+    if type(func) ~= "function" then
+        g.vlog("addons_menu: 項目の関数が見つからない (%s)", tostring(func_name))
+        return
+    end
+    g.addons_menu_ctx_open = nil
+    local sysmenu = ui.GetFrame(SYSMENU_FRAME_NAME)
+    local btn = addons_menu_sysmenu_button(sysmenu)
+    local ok, err = pcall(func, sysmenu, btn, "", 0)
+    if not ok then
+        g.vlog("addons_menu: 項目の処理が転んだ (%s) %s", tostring(func_name), tostring(err))
+    end
+end
+
+-- コンテキストメニューが閉じたとき(外をクリック・左クリック・行を押した)に素から呼ばれる。
+-- **右クリックでは閉じない**(実機: 2 回目の右クリックでも閉じた通知が来ず、開き直していた)ので、
+-- 開いているかどうかは g.addons_menu_ctx_open で自分で持ち、toggle で見る
+function _G.addons_menu_ctx_closed()
+    g.addons_menu_ctx_closed_at = imcTime.GetAppTime()
+    if g.addons_menu_ctx_open then
+        g.addons_menu_ctx_open = nil
+        g.vlog("addons_menu: システムメニューの一覧が閉じた(新しい HUD の形)")
+    end
+end
+
+-- 1 行ぶんの文字列。他アドオンが image({img ...} の文字列)で登録した項目はそのまま使う
+local function addons_menu_ctx_label(data)
+    local image = data.image
+    if not image or image == "" then
+        image = (data.icon and data.icon ~= "") and string.format("{img %s 24 24}", data.icon) or ""
+    end
+    return image .. "  " .. tostring(data.name or "")
+end
+
+-- 出せたら true。素の部品が無いクライアントでは false を返し、旧来のアイコン一覧で出す
+local function addons_menu_sysmenu_open_context(btn)
+    if type(HUD_MENU_LAYOUT_POPUP) ~= "function" or type(ui.CreateContextMenu) ~= "function" then
+        g.vlog("addons_menu: HUD_MENU_LAYOUT_POPUP が無いので旧来の一覧で出す")
+        return false
+    end
+    local items = addons_menu_collect_items("sysmenu")
+    ui.CloseAllContextMenu()
+    local context = ui.CreateContextMenu(SYSMENU_CTX_NAME, "{s26} {/}", 0, 0, SYSMENU_CTX_MIN_W, 100)
+    context:SetSkinName("blackbox_op_50")
+    -- 行の幅を測る。素は隠してある hudLabel_* の幅を使っているが、こちらには無いので
+    -- 一時的な richtext に同じ文字列を入れて測り、測り終えたら外す
+    local measure = context:CreateOrGetControl("richtext", "addons_menu_measure", 0, 0, 1, 1)
+    AUTO_CAST(measure)
+    local content_w = 0
+    for _, entry in ipairs(items) do
+        local label = addons_menu_ctx_label(entry.data)
+        ui.AddContextMenuItem(context, label, string.format("addons_menu_ctx_click(%q)", entry.data.func))
+        measure:SetText(label)
+        content_w = math.max(content_w, measure:GetWidth())
+    end
+    context:RemoveChild("addons_menu_measure")
+    -- 見出し。HUD_MENU_LAYOUT_POPUP は categoryTitle が既にあればそれを真ん中へ置く
+    local title = context:CreateOrGetControl("richtext", "categoryTitle", 0, 0, 1, 1)
+    AUTO_CAST(title)
+    title:SetText("{img sysmenu_sys 22 26}  {#EEE5D1}{b}{s18}Addons Menu{/}{/}{/}")
+    local width = math.max(SYSMENU_CTX_MIN_W, title:GetWidth() + 24, content_w + 35)
+    context:Resize(width, context:GetHeight())
+    -- 位置合わせは素のグループと同じ手順(SYSMENU_HUD_OPEN_GROUP)。
+    -- 返る座標が負なら左 / 上からの位置で、コンテキストメニューはカーソルからの相対で置く
+    local x, y, left, top = HUD_MENU_LAYOUT_POPUP(context, title, nil, btn)
+    context:SetGravity(x < 0 and ui.LEFT or ui.RIGHT, y < 0 and ui.TOP or ui.BOTTOM)
+    if x < 0 then
+        x = x - left
+    end
+    if y < 0 then
+        y = y - top
+    end
+    local mouse_x = math.floor(ui.GetCursorPosX() * ui.GetClientInitialWidth() / ui.GetSceneWidth())
+    local mouse_y = math.floor(ui.GetCursorPosY() * ui.GetClientInitialHeight() / ui.GetSceneHeight())
+    context:SetOffset(x - mouse_x, y - mouse_y)
+    ui.SetContextInactiveScp(context, "addons_menu_ctx_closed()")
+    ui.OpenContextMenu(context)
+    g.addons_menu_ctx_open = true
+    g.vlog("addons_menu: システムメニューの一覧を開いた(新しい HUD の形) 項目=%d 幅=%d 高さ=%d 位置=%d,%d", #items,
+        width, context:GetHeight(), x, y)
+    return true
+end
+
 -- 一覧を組み立てて出す。**開閉の判断はしない**ので、出したまま中身を作り直したいとき
 -- (☆や並べ方を変えた直後)にも呼べる。開閉の入口は上の toggle。
 function _G.addons_menu_sysmenu_open(silent)
     local sysmenu = ui.GetFrame(SYSMENU_FRAME_NAME)
-    local btn = sysmenu and GET_CHILD(sysmenu, SYSMENU_BTN_NAME)
+    local btn, btn_x, btn_y = addons_menu_sysmenu_button(sysmenu)
     if not btn then
         return
     end
@@ -1568,6 +1719,20 @@ function _G.addons_menu_sysmenu_open(silent)
     local apps = ui.GetFrame("apps")
     if apps and apps:IsVisible() == 1 then
         pcall(ui.CloseFrame, "apps")
+    end
+    -- 新しい HUD のボタンなら、ほかのグループと同じコンテキストメニューの形で出す
+    if btn:GetName() == SYSMENU_HUD_BTN_NAME then
+        local ok, done = pcall(addons_menu_sysmenu_open_context, btn)
+        if ok and done then
+            addons_menu_sysmenu_close(true)
+            if not silent then
+                addons_menu_play_se(SYSMENU_SE_OPEN)
+            end
+            return
+        end
+        if not ok then
+            g.vlog("{#FF6347}addons_menu: 新しい形で出せなかったので旧来の一覧で出す: %s{/}", tostring(done))
+        end
     end
     local items = addons_menu_collect_items("sysmenu")
     local item_w, item_h = SYSMENU_ITEM_SIZE, SYSMENU_ITEM_SIZE
@@ -1610,9 +1775,7 @@ function _G.addons_menu_sysmenu_open(silent)
     -- フレーム自体がクリックを受けずに下の UI へ抜けることがある。
     frame:EnableHitTest(1)
     frame:EnableHittestFrame(1)
-    -- ボタンの座標は sysmenu の中での相対値なので、フレームの位置を足して画面座標にする。
-    local btn_x = sysmenu:GetX() + btn:GetX()
-    local btn_y = sysmenu:GetY() + btn:GetY()
+    -- ボタンの画面座標(btn_x / btn_y)は addons_menu_sysmenu_button が返す。
     -- 右端をボタンに揃える。左へはみ出す分は画面内に収める。
     local pos_x = btn_x + btn:GetWidth() - width
     if pos_x < 0 then

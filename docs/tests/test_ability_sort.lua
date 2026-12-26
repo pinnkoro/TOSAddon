@@ -47,7 +47,7 @@ end
 
 -- 素のスキル・特性ウィンドウの「職業 1 つ分」をここで持つ。
 -- スキル欄: 解放 Lv ごとの段（Y）と段の中の位置（X）
--- 特性欄: 素が作った行（Y = 素の並び）と、ActiveGroup の括弧枠
+-- 特性欄: 素が作った行（Y = 素の並び。高さは行ごとに違う）と、表示の種類（全特性 / スキルごと）
 local world = {}
 local function reset_world()
     world = {
@@ -55,29 +55,53 @@ local function reset_world()
         ability_rows = {}, -- 素の並び順に {name}
         row_pos = {}, -- name -> {x, y}
         ability_cls = {}, -- name -> {ClassName, SkillCategory, Keyword, ActiveGroup}
-        group_calls = {}, -- SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP に渡った名前の並び
-        destroyed = {}, -- DESTROY_CHILD_BYNAME に渡った検索名
+        row_height = {}, -- name -> 高さ（素の行はカードで、高さがまちまち）
+        extra_children = {}, -- 行以外の子（スキルごと表示の見出しなど）の名前
         vlog = {},
-        skillability_visible = 1
+        skillability_visible = 1,
+        show_all = 1 -- ability_gb の ShowAllTraits（1 = 全特性の表示）
     }
 end
 reset_world()
 
 local ROW_PREFIX = "skillability_ability_"
 local ROW_HEIGHT = 40
+local ROW_GAP = 6
+local LIST_PAD = 8
 
 local function make_row(name)
     return {
         GetName = function() return ROW_PREFIX .. name end,
         GetX = function() return world.row_pos[name].x end,
         GetY = function() return world.row_pos[name].y end,
+        GetHeight = function()
+            local h = world.row_height[name]
+            if h == nil then
+                return ROW_HEIGHT
+            end
+            return h
+        end,
         SetPos = function(_, x, y) world.row_pos[name] = {x = x, y = y} end
     }
 end
 
 local abilitylist_gb = {
-    GetChildCount = function() return #world.ability_rows end,
-    GetChildByIndex = function(_, i) return make_row(world.ability_rows[i + 1]) end
+    GetChildCount = function() return #world.ability_rows + #world.extra_children end,
+    GetChildByIndex = function(_, i)
+        if i < #world.ability_rows then
+            return make_row(world.ability_rows[i + 1])
+        end
+        -- 名前だけ(文字列)なら、行の範囲に重なる見出しとして扱う
+        local extra = world.extra_children[i - #world.ability_rows + 1]
+        if type(extra) == "string" then
+            extra = {name = extra, y = LIST_PAD, h = ROW_HEIGHT}
+        end
+        return {
+            GetName = function() return extra.name end,
+            GetY = function() return extra.y end,
+            GetHeight = function() return extra.h end
+        }
+    end
 }
 local skilltree_gb = {}
 local skill_gb = {}
@@ -87,9 +111,23 @@ local skillability_frame = {
     IsVisible = function() return world.skillability_visible end
 }
 local ability_gb = {
-    GetTopParentFrame = function() return skillability_frame end
+    GetTopParentFrame = function() return skillability_frame end,
+    GetUserIValue = function(_, key)
+        if key == "ShowAllTraits" then
+            return world.show_all
+        end
+        return 0
+    end,
+    GetUserValue = function() return "None" end
 }
-local skillability_job = {}
+local skillability_job = {
+    GetUserConfig = function(_, key)
+        if key == "ROW_GAP" then
+            return tostring(ROW_GAP)
+        end
+        return "None"
+    end
+}
 
 _G.GET_CHILD = function(parent, name)
     if parent == ability_gb and name == "abilitylist_gb" then
@@ -134,16 +172,6 @@ _G.GetClassByNameFromList = function(_, name)
 end
 _G.IS_ABILITY_KEYWORD = function(cls, keyword)
     return cls.Keyword == keyword
-end
-_G.DESTROY_CHILD_BYNAME = function(_, searchname)
-    table.insert(world.destroyed, searchname)
-end
-_G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP = function(_, cls_list, height)
-    local names = {}
-    for i, cls in ipairs(cls_list) do
-        names[i] = cls.ClassName
-    end
-    world.group_calls[#world.group_calls + 1] = {names = names, height = height}
 end
 _G.ui = {
     GetControlSetAttribute = function() return ROW_HEIGHT end,
@@ -263,7 +291,7 @@ local function setup_job(job, skills, abilities)
     end
     for i, ab in ipairs(abilities) do
         world.ability_rows[i] = ab.name
-        world.row_pos[ab.name] = {x = 30, y = (i - 1) * ROW_HEIGHT}
+        world.row_pos[ab.name] = {x = 30, y = LIST_PAD + (i - 1) * (ROW_HEIGHT + ROW_GAP)}
         world.ability_cls[ab.name] = {
             ClassName = ab.name,
             SkillCategory = ab.skills,
@@ -348,12 +376,22 @@ do
     check("素を呼ぶ", origin_called, 1)
     check("画面の並び", join(screen_order()), "Common,Slash1,Bash1,Guard1,Guard2,Default")
     check("X は保つ", world.row_pos.Guard1.x, 30)
-    check("行の高さで刻む", world.row_pos.Slash1.y, ROW_HEIGHT)
-    check("括弧枠を消す", world.destroyed[1], "active_group_")
-    check("括弧枠を描き直す回数", #world.group_calls, 1)
-    check("描き直しの並び", join(world.group_calls[1].names), "Common,Slash1,Bash1,Guard1,Guard2,Default")
-    check("描き直しの高さ", world.group_calls[1].height, ROW_HEIGHT)
+    check("先頭は素の先頭の Y", world.row_pos.Common.y, LIST_PAD)
+    check("行の高さ + ROW_GAP で刻む", world.row_pos.Slash1.y, LIST_PAD + ROW_HEIGHT + ROW_GAP)
     check("vlog に出所", world.vlog[#world.vlog]:find("画面の位置", 1, true) ~= nil, true)
+end
+
+print("[3b] 行の高さがまちまちでも重ならずに積む")
+do
+    setup_job("Swordman", {{name = "Slash", x = 10, y = 0}, {name = "Bash", x = 100, y = 0}}, {
+        {name = "Bash1", skills = "Bash"},
+        {name = "Slash1", skills = "Slash"}
+    })
+    world.row_height.Slash1 = 90
+    mini.FUNCS["SKILLABILITY_FILL_ABILITY_GB"] = function() end
+    _G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, "Swordman")
+    check("画面の並び", join(screen_order()), "Slash1,Bash1")
+    check("2 行目は 1 行目の高さぶん下", world.row_pos.Bash1.y, LIST_PAD + 90 + ROW_GAP)
 end
 
 print("[4] スキルの行が見つからなければ解放 Lv → 添字で決める")
@@ -374,7 +412,7 @@ do
     check("vlog に出所", world.vlog[#world.vlog]:find("解放Lv/添字", 1, true) ~= nil, true)
 end
 
-print("[5] OFF と Common タブは素のまま")
+print("[5] OFF と Common タブとスキルごとの表示は素のまま")
 do
     setup_job("Swordman", {{name = "Slash", x = 0, y = 0}}, {
         {name = "Slash1", skills = "Slash"},
@@ -386,70 +424,90 @@ do
     _G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, "Swordman")
     check("OFF: 素を呼ぶ", origin_called, 1)
     check("OFF: 並びは素のまま", join(screen_order()), "Slash1,Common")
-    check("OFF: 括弧枠を触らない", #world.destroyed, 0)
     mini.settings.ability_sort = 1
     _G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, "Common")
     check("Common: 素を呼ぶ", origin_called, 2)
     check("Common: 並びは素のまま", join(screen_order()), "Slash1,Common")
+    world.show_all = 0
+    _G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, "Swordman")
+    check("スキルごと: 素を呼ぶ", origin_called, 3)
+    check("スキルごと: 並びは素のまま", join(screen_order()), "Slash1,Common")
+    check("スキルごと: vlog に理由", world.vlog[#world.vlog]:find("スキルごとの表示", 1, true) ~= nil, true)
+    world.show_all = 1
 end
 
 print("[6] 並べ直しに失敗しても素の結果を巻き込まない")
 do
     setup_job("Swordman", {{name = "Slash", x = 0, y = 0}}, {{name = "Slash1", skills = "Slash"}})
-    local saved = _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP
-    _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP = function() error("boom") end
+    local saved = _G.Mini_addons_ability_sort_order
+    _G.Mini_addons_ability_sort_order = function() error("boom") end
     mini.FUNCS["SKILLABILITY_FILL_ABILITY_GB"] = function() end
     local ok = pcall(_G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB, skillability_job, ability_gb, "Swordman")
-    _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP = saved
+    _G.Mini_addons_ability_sort_order = saved
     check("フックは落ちない", ok, true)
     check("vlog に失敗", world.vlog[#world.vlog]:find("並べ替えに失敗", 1, true) ~= nil, true)
 end
 
-print("[7] 括弧枠の描き直しに失敗したら行を素の並びへ戻す")
+print("[7] 行を動かす途中で失敗したら素の並びへ戻す")
 do
     setup_job("Swordman", {{name = "Slash", x = 0, y = 0}}, {
+        {name = "Common", skills = "None"},
         {name = "Slash1", skills = "Slash"},
-        {name = "Common", skills = "None"}
+        {name = "Default", skills = "None", default = true}
     })
-    local saved = _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP
-    local calls = 0
-    _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP = function(_, cls_list)
-        calls = calls + 1
-        if calls == 1 then
-            error("boom")
-        end
-        -- 2 回目は素の順で描き直す呼び出し
-        local names = {}
-        for i, cls in ipairs(cls_list) do names[i] = cls.ClassName end
-        world.group_calls[#world.group_calls + 1] = {names = names}
-    end
+    -- 2 行目の高さが取れていない(nil + 数値で落ちる)状態を作る
+    world.row_height.Slash1 = false
     mini.FUNCS["SKILLABILITY_FILL_ABILITY_GB"] = function() end
     local ok = pcall(_G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB, skillability_job, ability_gb, "Swordman")
-    _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP = saved
     check("フックは落ちない", ok, true)
-    check("行は素の並びへ戻る", join(screen_order()), "Slash1,Common")
-    check("素の順で枠を描き直す", join(world.group_calls[1].names), "Slash1,Common")
-    check("消すのは 2 回", #world.destroyed, 2)
+    check("行は素の並びへ戻る", join(screen_order()), "Common,Slash1,Default")
+    check("Y も素の位置", world.row_pos.Slash1.y, LIST_PAD + ROW_HEIGHT + ROW_GAP)
     check("vlog に戻したこと", world.vlog[#world.vlog]:find("素の並びへ戻した", 1, true) ~= nil, true)
 end
 
-print("[8] 素の括弧枠の関数が無ければ行を動かさない")
+print("[8] 一覧に行以外があれば触らない")
 do
     setup_job("Swordman", {{name = "Slash", x = 0, y = 0}}, {
         {name = "Slash1", skills = "Slash"},
         {name = "Common", skills = "None"}
     })
-    local saved = _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP
-    _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP = nil
+    world.extra_children = {"traitGroupCommon"}
     mini.FUNCS["SKILLABILITY_FILL_ABILITY_GB"] = function() end
     _G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, "Swordman")
-    _G.SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP = saved
     check("並びは素のまま", join(screen_order()), "Slash1,Common")
-    check("括弧枠を触らない", #world.destroyed, 0)
-    check("vlog に理由", world.vlog[#world.vlog]:find("関数が無い", 1, true) ~= nil, true)
+    check("vlog に理由", world.vlog[#world.vlog]:find("行以外", 1, true) ~= nil, true)
 end
 
-print("[6] 窓が出ていないときは並べ替えない")
+print("[8b] 行以外の子が行の範囲の外にあれば無視して並べ替える")
+do
+    -- 実機の全特性の表示で、行以外の子が 1 個あって並べ替えが止まっていた(2026-12-26)
+    setup_job("Swordman", {{name = "Slash", x = 0, y = 0}}, {
+        {name = "Default", skills = "None", default = true},
+        {name = "Slash1", skills = "Slash"},
+        {name = "Common", skills = "None"}
+    })
+    -- 高さ 0 の子と、行の下に置かれた子(どちらも行に被らない)
+    world.extra_children = {{name = "scroll_spacer", y = 20, h = 0}, {name = "footer", y = 5000, h = 30}}
+    mini.FUNCS["SKILLABILITY_FILL_ABILITY_GB"] = function() end
+    _G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, "Swordman")
+    check("並べ替わる", join(screen_order()), "Common,Slash1,Default")
+    check("vlog に無視した子", world.vlog[1]:find("footer", 1, true) ~= nil, true)
+end
+
+print("[8c] グループボックスのスクロールバー(_SCR)は行に被っていても数えない")
+do
+    -- 実機: 全特性の表示で _SCR(y=0 h=365) が行に被り、並べ替えが止まっていた(2026-12-26)
+    setup_job("Swordman", {{name = "Slash", x = 0, y = 0}}, {
+        {name = "Slash1", skills = "Slash"},
+        {name = "Common", skills = "None"}
+    })
+    world.extra_children = {{name = "_SCR", y = 0, h = 365}}
+    mini.FUNCS["SKILLABILITY_FILL_ABILITY_GB"] = function() end
+    _G.Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, "Swordman")
+    check("並べ替わる", join(screen_order()), "Common,Slash1")
+end
+
+print("[9] 窓が出ていないときは並べ替えない")
 do
     -- 素は装備の変更でも(窓を閉じたままでも)ここを呼ぶ。見えない窓を組み替えても
     -- 意味が無いうえ、装備を 1 部位変えるたびに走って重い。
@@ -464,7 +522,6 @@ do
     -- 素はいつもどおり呼ぶ(こちらが止めてよいのは並べ替えだけ)
     check("素は呼ぶ", origin_called, 1)
     check("並びは素のまま", join(screen_order()), "Slash1,Common")
-    check("括弧枠を触らない", #world.destroyed, 0)
     world.skillability_visible = 1
 end
 

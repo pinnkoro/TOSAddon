@@ -1,6 +1,7 @@
 -- 特性をスキル順に並べる(設定 ability_sort)
 --
--- 素の SKILLABILITY_FILL_ABILITY_GB は特性の一覧を table.sort に通すが、その比較関数は
+-- 素の SKILLABILITY_FILL_ABILITY_GB は特性の一覧を table.sort に通すが、その比較関数
+-- (2026-12-25 のパッチ後は local の SKILLABILITY_SORT_ABILITY_ENTRIES)は
 -- 「DEFAULT_ABIL を末尾へ回す」だけで、ActiveGroup を比べる行には到達しない
 -- (両方が同じ真偽値なら先に false を返して抜ける)。結果は「クラス定義の順を不安定ソートに
 -- 通したもの」で、左のスキル欄の並びとは無関係になる。
@@ -9,12 +10,21 @@
 -- (素の関数を書き写さない: CLAUDE.md)。名前一覧のフックでは素の sort に通されて
 -- 並びを制御できないので、行が出来た後に触る。
 --
+-- 2026-12-25 のパッチで特性欄が作り直された(addon.ipf/skillability/skillability.lua):
+--   * 「スキルごと(選んだスキルに紐付く特性 + 末尾に共通の見出しと共通特性)」と
+--     「全特性」の 2 つの表示になった(ability_gb の UserValue ShowAllTraits)。
+--     スキルごとの表示は 1 つのスキルの分しか出ないので並べ替える意味が無く、素のまま置く。
+--   * 行は高さがまちまちのカードになり、LIST_PAD から ROW_GAP の間隔で積まれる
+--     (local の SKILLABILITY_ADD_ABILITY_ROWS)。並べ直しも同じ間隔で積み直す。
+--   * ActiveGroup の括弧枠(旧 SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP)は無くなった。
+--     描き直しは要らない。同じ組を隣り合わせにする規則は、見て分かりやすいので残す。
+--
 -- 並びの規則:
 --   1. スキルに紐付かない特性(職業共通の強化など)   … 先頭
 --   2. スキルに紐付く特性 … 対応するスキルの表示順。同じスキルの中は素の並びを保つ
 --   3. DEFAULT_ABIL                                    … 末尾(素と同じ)
 -- 特性とスキルの対応は特性クラスの SkillCategory(`;` 区切りのスキル名)。素の
--- GET_ABILITYLIST_BY_SKILL_NAME が同じ列を使っている。複数のスキルに紐付く特性は
+-- SKILLABILITY_IS_LINKED_ABILITY も同じ列を使っている。複数のスキルに紐付く特性は
 -- 一番早いスキルの位置に置く。
 
 -- 並びの決め方(純ロジック。docs/tests/test_ability_sort.lua が検査する)。
@@ -24,10 +34,9 @@
 -- 戻り値は並べ替えた rows(要素はそのまま)。table.sort は安定ではないので、
 -- 同じ順位の中は pos を最後の決め手にして素の並びを保つ。
 --
--- **同じ ActiveGroup の特性は必ず隣り合わせにする。** 素の
--- SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP は「隣接する連なり」単位で括弧枠を描き、
--- 分断されると同名のコントロールを 2 回作るうえ、区間の要素数が 1 になって中央の
--- ON 画像が出なくなる。同じ ActiveGroup でも紐付くスキルが違う組(Desperado22/23、
+-- **同じ ActiveGroup の特性は隣り合わせにする。** (以前の素は「隣接する連なり」単位で
+-- 括弧枠を描いていたので必須だった。枠が無くなった今も、同じ組が離れると見比べにくい。)
+-- 同じ ActiveGroup でも紐付くスキルが違う組(Desperado22/23、
 -- Thaumaturge22/23、Schwarzereiter31/34 など)があるので、ActiveGroup ごとに
 -- 「一番早いスキルの順位」と「一番早い素の並び」を共有させて、まとまりを崩さない。
 function Mini_addons_ability_sort_order(rows, skill_rank)
@@ -161,12 +170,6 @@ end
 
 local ABILITY_ROW_PREFIX = "skillability_ability_"
 
--- 素の括弧枠の描き直し。pcall に直接渡さず関数で包むのは、docs/vanilla_api.py が
--- 「素の API を直接呼んでいる箇所」だけを拾うため(値として渡すと一覧から消える)
-local function ability_sort_make_group(abilitylist_gb, cls_list, height)
-    SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP(abilitylist_gb, cls_list, height)
-end
-
 -- 置換方式フック。素を呼んで行を作らせた後、並べ直す。
 -- Common(アカウント特性)タブは素が別の関数で組むので触らない。
 function Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, jobClsName)
@@ -201,80 +204,114 @@ function Mini_addons_SKILLABILITY_FILL_ABILITY_GB(skillability_job, ability_gb, 
 end
 
 function Mini_addons_ability_sort_apply(skillability_job, ability_gb, jobClsName)
+    -- スキルごとの表示(ShowAllTraits ~= 1)は 1 つのスキルの分しか出ないので触らない
+    if ability_gb:GetUserIValue("ShowAllTraits") ~= 1 then
+        core_g.vlog("mini_addons: 特性の並べ替え: スキルごとの表示なので素のまま job=%s skill=%s",
+            tostring(jobClsName), tostring(ability_gb:GetUserValue("SelectedSkill")))
+        return
+    end
     local abilitylist_gb = GET_CHILD(ability_gb, "abilitylist_gb")
     if abilitylist_gb == nil then
         core_g.vlog("mini_addons: 特性の並べ替え: abilitylist_gb が無い job=%s", tostring(jobClsName))
         return
     end
     AUTO_CAST(abilitylist_gb)
-    local height = ui.GetControlSetAttribute("skillability_ability", "height")
     local skill_rank, skill_count, from_screen = ability_sort_skill_rank(skillability_job, jobClsName)
 
     -- 素が作った行を集める。名前は skillability_ability_<特性のクラス名>
     local rows = {}
+    local others = {}
     local prefix_len = string.len(ABILITY_ROW_PREFIX)
     local child_count = abilitylist_gb:GetChildCount()
     for i = 0, child_count - 1 do
         local child = abilitylist_gb:GetChildByIndex(i)
         local name = child:GetName()
+        local abil_cls = nil
         if string.sub(name, 1, prefix_len) == ABILITY_ROW_PREFIX then
-            local abil_name = string.sub(name, prefix_len + 1)
-            local abil_cls = GetClass("Ability", abil_name)
-            if abil_cls ~= nil then
-                AUTO_CAST(child)
-                rows[#rows + 1] = {
-                    ctrl = child,
-                    cls = abil_cls,
-                    skills = Mini_addons_ability_sort_split_skills(TryGetProp(abil_cls, "SkillCategory", "None")),
-                    is_default = IS_ABILITY_KEYWORD(abil_cls, "DEFAULT_ABIL"),
-                    active_group = TryGetProp(abil_cls, "ActiveGroup", "None"),
-                    pos = child:GetY()
-                }
-            end
+            abil_cls = GetClass("Ability", string.sub(name, prefix_len + 1))
+        end
+        if abil_cls ~= nil then
+            AUTO_CAST(child)
+            rows[#rows + 1] = {
+                ctrl = child,
+                cls = abil_cls,
+                skills = Mini_addons_ability_sort_split_skills(TryGetProp(abil_cls, "SkillCategory", "None")),
+                is_default = IS_ABILITY_KEYWORD(abil_cls, "DEFAULT_ABIL"),
+                active_group = TryGetProp(abil_cls, "ActiveGroup", "None"),
+                pos = child:GetY(),
+                height = child:GetHeight()
+            }
+        elseif name ~= "_SCR" then
+            -- _SCR はグループボックスが自分で持つスクロールバー(実機の全特性の表示で y=0 h=表示域)。
+            -- 中身ではなく、行を並べ直しても位置は変わらないので数えない
+            others[#others + 1] = {
+                name = name,
+                pos = child:GetY(),
+                height = child:GetHeight()
+            }
         end
     end
     if #rows == 0 then
         core_g.vlog("mini_addons: 特性の並べ替え: 行が無い job=%s", tostring(jobClsName))
         return
     end
-
-    -- 括弧枠を描き直す素の関数が無ければ、行を動かす前に諦める(IMC 側のパッチで
-    -- 消える・名前が変わるのは構文チェックを通り抜けて実機でだけ分かる。消してから
-    -- 描き直しに失敗すると枠が無いまま残るので、触る前に確かめる)
-    if type(_G["SKILLABILITY_MAKE_GROUP_BY_ACTIVE_GROUP"]) ~= "function" or
-        type(_G["DESTROY_CHILD_BYNAME"]) ~= "function" then
-        core_g.vlog("{#FF6347}mini_addons: 特性の並べ替え: 素の括弧枠の関数が無いので触らない job=%s{/}",
-            tostring(jobClsName))
-        return
-    end
-
-    local sorted = Mini_addons_ability_sort_order(rows, skill_rank)
-    local cls_list = {}
-    local names = {}
-    for i, row in ipairs(sorted) do
-        row.ctrl:SetPos(row.ctrl:GetX(), (i - 1) * height)
-        cls_list[i] = row.cls
-        names[i] = row.cls.ClassName
-    end
-
-    -- ActiveGroup の括弧枠と中央のアイコンは行の位置に合わせて素が描いているので、
-    -- 消してから素の関数に新しい順で描き直させる(center_active_group_* も同じ
-    -- 前方一致で消える)。描き直しに失敗したら行を素の位置へ戻し、素の順で枠も
-    -- 描き直しておく(枠まで戻せなくても、行だけ入れ替わった中途半端な姿は残さない)
-    DESTROY_CHILD_BYNAME(abilitylist_gb, "active_group_")
-    local ok, err = pcall(ability_sort_make_group, abilitylist_gb, cls_list, height)
-    if not ok then
-        table.sort(rows, function(a, b) return a.pos < b.pos end)
-        local origin_cls = {}
-        for i, row in ipairs(rows) do
-            row.ctrl:SetPos(row.ctrl:GetX(), row.pos)
-            origin_cls[i] = row.cls
+    -- _SCR 以外の行でない子は、行を積む範囲に
+    -- 重なっていなければ無視する。重なっていれば(見出しなど)並べ直すと被るので触らない
+    if #others > 0 then
+        local row_top, row_bottom = nil, nil
+        for _, row in ipairs(rows) do
+            row_top = (row_top == nil or row.pos < row_top) and row.pos or row_top
+            local bottom = row.pos + row.height
+            row_bottom = (row_bottom == nil or bottom > row_bottom) and bottom or row_bottom
         end
-        DESTROY_CHILD_BYNAME(abilitylist_gb, "active_group_")
-        pcall(ability_sort_make_group, abilitylist_gb, origin_cls, height)
-        error("括弧枠の描き直しに失敗したので行を素の並びへ戻した: " .. tostring(err), 0)
+        local descs = {}
+        local overlap = false
+        for _, o in ipairs(others) do
+            descs[#descs + 1] = string.format("%s(y=%d h=%d)", o.name, o.pos, o.height)
+            if o.height > 0 and o.pos < row_bottom and o.pos + o.height > row_top then
+                overlap = true
+            end
+        end
+        if overlap then
+            core_g.vlog("{#FF6347}mini_addons: 特性の並べ替え: 行の範囲に行以外があるので触らない job=%s %s{/}",
+                tostring(jobClsName), table.concat(descs, ", "))
+            return
+        end
+        if not g.ability_sort_others_logged then
+            g.ability_sort_others_logged = true
+            core_g.vlog("mini_addons: 特性の並べ替え: 行以外の子は行の範囲外なので無視する %s 行の範囲 y=%d〜%d",
+                table.concat(descs, ", "), row_top, row_bottom)
+        end
     end
 
-    core_g.vlog("mini_addons: 特性を並べ替え job=%s 行=%d スキル=%d(%s) 順=%s", tostring(jobClsName), #rows,
-        skill_count, from_screen and "画面の位置" or "解放Lv/添字", table.concat(names, ","))
+    -- 積み方は素の SKILLABILITY_ADD_ABILITY_ROWS と同じ(先頭の Y から、行の高さ + ROW_GAP ずつ)
+    local gap = tonumber(skillability_job:GetUserConfig("ROW_GAP")) or 0
+    local top = nil
+    for _, row in ipairs(rows) do
+        if top == nil or row.pos < top then
+            top = row.pos
+        end
+    end
+    local sorted = Mini_addons_ability_sort_order(rows, skill_rank)
+    local names = {}
+    local ok, err = pcall(function()
+        local y = top
+        for i, row in ipairs(sorted) do
+            row.ctrl:SetPos(row.ctrl:GetX(), y)
+            y = y + row.height + gap
+            names[i] = row.cls.ClassName
+        end
+    end)
+    if not ok then
+        -- 行だけ一部入れ替わった中途半端な姿を残さない
+        for _, row in ipairs(rows) do
+            pcall(function()
+                row.ctrl:SetPos(row.ctrl:GetX(), row.pos)
+            end)
+        end
+        error("行の並べ直しに失敗したので素の並びへ戻した: " .. tostring(err), 0)
+    end
+
+    core_g.vlog("mini_addons: 特性を並べ替え job=%s 行=%d スキル=%d(%s) gap=%d 順=%s", tostring(jobClsName), #rows,
+        skill_count, from_screen and "画面の位置" or "解放Lv/添字", gap, table.concat(names, ","))
 end

@@ -34,28 +34,73 @@ function No_check_inventory_frame_init()
             end
         end
     end
+    if not inventory then
+        return
+    end
+    -- 置き場所はタイトル帯(g.inventory_toolbar_layout が並べる)。
+    -- 以前は検索欄の隣(searchGbox の "btn")に置き、検索欄を縮めていた。2026-12-25 の作り直しで
+    -- 検索欄が右寄せになり、縮めても左端が動かずボタンが被ったので、検索欄には触らないことにした。
+    -- 前の版で縮めた検索欄と、検索欄の隣のボタンは元へ戻す。
+    local searchGbox = GET_CHILD_RECURSIVELY(inventory, "searchGbox")
     local searchSkin = GET_CHILD_RECURSIVELY(inventory, "searchSkin")
-    if g.settings.no_check.use == 1 then -- !
-        local searchGbox = GET_CHILD_RECURSIVELY(inventory, "searchGbox")
-        local btn = searchGbox:CreateOrGetControl("button", "btn", 160, -3, 35, 38)
+    if searchGbox and GET_CHILD(searchGbox, "btn") then
+        DESTROY_CHILD_BYNAME(searchGbox, "btn")
+        if searchSkin then
+            searchSkin:Resize(searchSkin:GetOriginalWidth(), searchSkin:GetHeight())
+            local m = searchSkin:GetMargin()
+            searchSkin:SetMargin(m.left, m.top, m.right, m.bottom)
+        end
+    end
+    if g.settings.no_check.use == 1 then
+        local btn = inventory:CreateOrGetControl("button", "no_check_btn", 0, 0, 30, 30)
         AUTO_CAST(btn)
-        searchSkin:Resize(284, 30)
-        searchSkin:SetMargin(38, 0, 0, 5)
         btn:SetSkinName("test_pvp_btn")
-        local tool_tip = g.lang == "Japanese" and
-                             "{ol}[No Check]{nl}左クリック: アイテム連続フレーム表示{nl}右クリック: ゴミ箱フレーム表示" or
-                             "{ol}[No Check]{nl}Left Click: Item continuous frame display{nl}Right Click: Trash frame display"
-        btn:SetTextTooltip(tool_tip)
-        btn:SetText("{img equipment_info_btn_mark2 32 32}")
+        btn:SetTextTooltip(g.lang == "Japanese" and
+                               "{ol}[No Check]{nl}左クリック: アイテム連続フレーム表示{nl}右クリック: ゴミ箱フレーム表示" or
+                               "{ol}[No Check]{nl}Left Click: Item continuous frame display{nl}Right Click: Trash frame display")
+        btn:SetText("{img equipment_info_btn_mark2 26 26}")
         btn:SetEventScript(ui.LBUTTONUP, "No_check_continuous_use_frame")
         btn:SetEventScript(ui.RBUTTONUP, "No_check_delete_item_frame")
     else
-        searchSkin:Resize(317, 30)
-        searchSkin:SetMargin(5, 0, 0, 5)
-        local searchGbox = GET_CHILD_RECURSIVELY(inventory, "searchGbox")
-        DESTROY_CHILD_BYNAME(searchGbox, "btn")
+        DESTROY_CHILD_BYNAME(inventory, "no_check_btn")
+    end
+    g.inventory_toolbar_layout()
+end
+
+-- インベントリの右クリック横取り(No_check_inv_rbtn)の掛け外し。
+--
+-- 2026-12-25 のパッチで素の横取りは「掛けた窓(owner)」付きの PUSH / POP になった
+-- (ui.ipf/uiscp/lib_inventory.lua の INVENTORY_PUSH_CUSTOM_RBTNDOWN / INVENTORY_POP_CUSTOM_RBTNDOWN /
+--  INVENTORY_GET_ACTIVE_CUSTOM_RBTNDOWN)。owner の窓が見えていなければ死んだ横取りとして無視され、
+-- 前に掛かっていた横取りも POP で戻る。旧来の SET は owner を持たないので、こちらの窓
+-- (notice_on_pc 由来で、ゲーム側の都合で消されることがある)が消えても掛かったまま残り、
+-- **インベントリの右クリックによる品物の使用が丸ごと止まる**。素の lib_inventory.lua の
+-- コメントもこの壊れ方を名指ししている。IMC が本家 Nexus Addons 向けに入れた互換処理
+-- (ui.ipf/uiscp/addon_compatibility.lua の UI_APPLY_NEXUS_116_COMPATIBILITY)も同じ所を補正している。
+-- 旧来のクライアント(PUSH / POP が無い)では従来どおり SET を使う。
+function No_check_set_inv_rbtn(owner)
+    if owner and type(INVENTORY_PUSH_CUSTOM_RBTNDOWN) == "function" then
+        INVENTORY_PUSH_CUSTOM_RBTNDOWN(owner, "No_check_inv_rbtn")
+        g.vlog("no_check: 右クリックの横取りを掛けた(PUSH owner=%s)", owner:GetName())
+    else
+        INVENTORY_SET_CUSTOM_RBTNDOWN("No_check_inv_rbtn")
+        g.vlog("no_check: 右クリックの横取りを掛けた(SET)")
     end
 end
+
+-- 外すのは**自分の横取りだけ**。素の INVENTORY_SET_CUSTOM_RBTNDOWN('None') で外すと、
+-- 倉庫など他の窓が掛けた横取りまで消してしまう。owner が渡せるとき(自分の窓を閉じるとき)は
+-- POP で前の横取りへ戻す。**窓を壊す前に呼ぶこと**(前の横取りは owner の窓に控えてある)。
+function No_check_clear_inv_rbtn(owner)
+    if owner and type(INVENTORY_POP_CUSTOM_RBTNDOWN) == "function" then
+        INVENTORY_POP_CUSTOM_RBTNDOWN(owner, "No_check_inv_rbtn")
+    elseif type(INVENTORY_CLEAR_CUSTOM_RBTNDOWN) == "function" then
+        INVENTORY_CLEAR_CUSTOM_RBTNDOWN("No_check_inv_rbtn")
+    else
+        INVENTORY_SET_CUSTOM_RBTNDOWN('None')
+    end
+end
+
 -- アイテム連続使用
 function No_check_continuous_use_frame(frame, ctrl, str, num)
     local inventory = ui.GetFrame("inventory")
@@ -81,7 +126,7 @@ function No_check_continuous_use_frame(frame, ctrl, str, num)
     local item_slot = no_check_use:CreateOrGetControl('slot', 'item_slot', 115, 100, 70, 70)
     AUTO_CAST(item_slot)
     item_slot:SetSkinName("slot")
-    INVENTORY_SET_CUSTOM_RBTNDOWN("No_check_inv_rbtn")
+    No_check_set_inv_rbtn(no_check_use)
     item_slot:SetEventScript(ui.RBUTTONUP, "No_check_use_icon_clear")
     local notice = no_check_use:CreateOrGetControl('richtext', 'notice', 30, 180, 0, 0)
     AUTO_CAST(notice)
@@ -196,7 +241,7 @@ function No_check_delete_item_frame()
     stop_func:SetMargin(10, 645, 100, 0)
     stop_func:SetSkinName("test_gray_button")
     stop_func:SetEventScript(ui.LBUTTONUP, "No_check_frame_close")
-    INVENTORY_SET_CUSTOM_RBTNDOWN("No_check_inv_rbtn")
+    No_check_set_inv_rbtn(no_check_delete)
     g.no_check_iesids = {}
 end
 
@@ -298,6 +343,16 @@ function No_check_delete_item_execute(slot, iesid, trans_name, count)
 end
 -- 連続使用とゴミ捨ての共通。インベントリマウス制御
 function No_check_inv_rbtn(item_obj, slot)
+    -- こちらの窓がどちらも出ていなければ、掛け残った横取り。外したうえで false を返し、
+    -- 素の通常の右クリック使用へ流す(新しい素は false を「自分の扱う品物ではない」と読む。
+    -- inventory.lua の INVENTORY_RBDC_ITEMUSE)。旧来の素は戻り値を見ないので害は無い。
+    local use_frame = ui.GetFrame(addon_name_lower .. "no_check_use")
+    local delete_frame = ui.GetFrame(addon_name_lower .. "no_check_delete")
+    if not (use_frame and use_frame:IsVisible() == 1) and not (delete_frame and delete_frame:IsVisible() == 1) then
+        g.vlog("{#FF6347}no_check: 窓が無いのに右クリックの横取りが残っていたので外した{/}")
+        No_check_clear_inv_rbtn(nil)
+        return false
+    end
     local icon = slot:GetIcon()
     local icon_info = icon:GetInfo()
     local no_check_use = ui.GetFrame(addon_name_lower .. "no_check_use")
@@ -365,9 +420,20 @@ end
 
 function No_check_frame_close(frame, ctrl)
     if frame:GetName() ~= "_nexus_addons_p" then
+        -- ボタン / ESC から: 自分の窓。POP で前の横取りへ戻してから壊す(順番が逆だと控えが消える)
+        No_check_clear_inv_rbtn(frame)
         ui.DestroyFrame(frame:GetName())
+    else
+        -- INVENTORY_CLOSE の購読から: 素の INVENTORY_CLOSE が自分で横取りを外しているので、
+        -- こちらは自分の横取りが残っていれば外すだけにする(他の窓の横取りは触らない)。
+        -- 開いていた自分の窓はインベントリと一緒に畳む。
+        No_check_clear_inv_rbtn(nil)
+        for _, suffix in ipairs({"no_check_use", "no_check_delete"}) do
+            if ui.GetFrame(addon_name_lower .. suffix) then
+                ui.DestroyFrame(addon_name_lower .. suffix)
+            end
+        end
     end
-    INVENTORY_SET_CUSTOM_RBTNDOWN('None')
     INVENTORY_CLEAR_SELECT(nil)
     -- この関数は 2 通りの呼ばれ方をする。
     --   * ボタン       … (frame, コントロール)
@@ -409,8 +475,13 @@ function No_check_BEFORE_APPLIED_YESSCP_OPEN_BASIC_MSG(my_frame, my_msg)
             return
         end
         local inventory = ui.GetFrame("inventory")
+        -- 2026-12-25 のパッチで素の REQUEST_SUMMON_BOSS_TX は品物の GUID を引数で受けるようになった
+        -- (inventory.lua。素の呼び出し元は INV_ITEM_YES_SCP で "REQUEST_SUMMON_BOSS_TX('<guid>')" を組む)。
+        -- 引数なしだと session.GetInvItemByGuid(nil) で何もせず帰る。旧来のクライアントは
+        -- REQ_USE_ITEM_GUID を読むので、そちらも残す(余った引数は捨てられるだけ)。
         inventory:SetUserValue("REQ_USE_ITEM_GUID", inv_item:GetIESID())
-        REQUEST_SUMMON_BOSS_TX()
+        g.vlog("no_check: REQUEST_SUMMON_BOSS_TX guid=%s", tostring(inv_item:GetIESID()))
+        REQUEST_SUMMON_BOSS_TX(inv_item:GetIESID())
     else
         g.FUNCS["BEFORE_APPLIED_YESSCP_OPEN_BASIC_MSG"](inv_item)
     end
@@ -603,12 +674,16 @@ function No_check_BEFORE_APPLIED_NON_EQUIP_ITEM_OPEN(my_frame, my_msg)
         if not item_obj then
             return
         end
-        inventory:SetUserValue("REQ_USE_ITEM_GUID", inv_item:GetIESID())
+        -- GUID の受け渡しは上の No_check の召喚と同じ(素は引数で受ける。旧来は REQ_USE_ITEM_GUID)
+        local guid = inv_item:GetIESID()
+        inventory:SetUserValue("REQ_USE_ITEM_GUID", guid)
+        g.vlog("no_check: 非装備品の使用 script=%s guid=%s", tostring(item_obj.Script), tostring(guid))
         if item_obj.Script == 'SCR_SUMMON_MONSTER_FROM_CARDBOOK' then
-            REQUEST_SUMMON_BOSS_TX()
+            REQUEST_SUMMON_BOSS_TX(guid)
         elseif item_obj.Script == 'SCR_QUEST_CLEAR_LEGEND_CARD_LIFT' then
             local textmsg = string.format("[ %s ]{nl}%s", item_obj.Name, ScpArgMsg("Use_Item_LegendCard_Slot_Open2"))
-            ui.MsgBox_NonNested(textmsg, item_obj.Name, "REQUEST_SUMMON_BOSS_TX", "None")
+            -- 「はい」のスクリプトにも GUID を埋める(素の INV_ITEM_YES_SCP と同じ形の文字列)
+            ui.MsgBox_NonNested(textmsg, item_obj.Name, string.format("REQUEST_SUMMON_BOSS_TX('%s')", guid), "None")
             return
         end
     else

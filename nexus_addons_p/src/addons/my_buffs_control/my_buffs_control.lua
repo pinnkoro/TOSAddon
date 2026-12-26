@@ -263,6 +263,14 @@ function My_buffs_control_common_buff_msg()
     if not buff_frame or not s_buff_ui or not s_buff_ui["slotlist"] then
         return
     end
+    -- 新しいバフ欄は素の BUFF_ON_MSG が毎回全部描き直すので、こちらで組み立てる必要が無い。
+    -- "GAME_START" で 1 回描き直させれば、_G の BUFF_ON_MSG(= 自分のフック)を通って
+    -- 隠すバフを除いた姿になる(OFF / 街なら全部出る)。
+    if My_buffs_control_is_rebuild_ui() then
+        BUFF_ON_MSG(buff_frame, "GAME_START")
+        g.vlog("my_buffs_control: 突き合わせ 新しいバフ欄なので素に描き直させた")
+        return
+    end
     local my_handle = session.GetMyHandle()
     local buff_count = info.GetBuffCount(my_handle)
     if g.settings.my_buffs_control.use == 0 then
@@ -420,6 +428,60 @@ end
 -- **判断だけをここで行い、描画は必ず素へ任せること。** 表示するバフは素をそのまま呼び、
 -- 隠すバフは素を呼ばない。素の中身を写して条件を足すと、IMC がバフ欄の描き方を変えたとき
 -- 設定の ON / OFF に関わらず古い実装のまま取り残される(CLAUDE.md「素の関数を書き写さない」)。
+-- 新しいバフ欄(2026-12-25 のパッチ〜)かどうか。
+-- 新しい素の BUFF_ON_MSG は、どのバフの通知でも自分のバフを全部取り直して最初から描き直す
+-- (buff.lua の COLLECT_PERSONAL_BUFFS)。時間の文字もアイコンと別の部品になり、隠すときは
+-- 部品ごと ShowWindow(0) する。旧来の「隠すバフの通知だけ素へ渡さない」やり方では、
+-- 別のバフの通知で隠したバフが描き直され、こちらの CLEAR_BUFF_SLOT では時間の部品が
+-- 残った(実機で「アイコンは消えたが時間が残る」)。
+-- 判定は新しい素にしか無い BUFF_TOGGLE_OVERFLOW(はみ出したバフの一覧を開く)の有無で行う。
+-- 他の国のクライアントがまだ旧来の作りでも動くよう、旧来の経路は残してある。
+function My_buffs_control_is_rebuild_ui()
+    return type(_G["BUFF_TOGGLE_OVERFLOW"]) == "function"
+end
+
+-- 自分のバフ欄から隠すバフか。デバフと、表に載っていないもの(= 表示)は隠さない。
+function My_buffs_control_should_hide(buff_id)
+    if g.my_buffs_control_settings.buffs[tostring(buff_id)] ~= 0 then
+        return false
+    end
+    local cls = GetClassByType('Buff', buff_id)
+    if not cls or cls.Group1 == 'Debuff' or cls.Group1 == 'Deuff' then
+        return false
+    end
+    return true
+end
+
+-- 素の BUFF_ON_MSG を呼ぶ間だけ info.GetBuffIndexed を差し替え、隠すバフを「無いもの」(nil)に見せる。
+-- 素の COLLECT_PERSONAL_BUFFS は nil を飛ばすので、隠すバフは最初から並びに入らず、
+-- アイコンも時間も隙間も出ない。素の本文は写していない(素の作りに頼っているので、
+-- docs/vanilla_api.py の見張りで素の BUFF_ON_MSG の変化に気付けるようにしている)。
+-- 自分以外の handle(他人のバフを引く素の処理)は素通しにする。
+-- **抜けるときは必ず戻すこと。** 戻し損ねるとゲーム中ずっと他の機能からもバフが消える。
+function My_buffs_control_call_filtered(origin, frame, msg, argStr, argNum)
+    local orig_get = info.GetBuffIndexed
+    local my_handle = session.GetMyHandle()
+    local hidden = 0
+    info.GetBuffIndexed = function(handle, index)
+        local buff = orig_get(handle, index)
+        if buff and handle == my_handle and My_buffs_control_should_hide(buff.buffID) then
+            hidden = hidden + 1
+            return nil
+        end
+        return buff
+    end
+    local ok, err = pcall(origin, frame, msg, argStr, argNum)
+    info.GetBuffIndexed = orig_get
+    -- 隠した件数が変わったときだけ出す(通知はレイドで 1 秒 10 件を超えるので毎回は出さない)
+    if hidden ~= g.my_buffs_control_last_hidden then
+        g.my_buffs_control_last_hidden = hidden
+        g.vlog("my_buffs_control: 新しいバフ欄 隠した %d 件 (msg=%s id=%s)", hidden, tostring(msg), tostring(argNum))
+    end
+    if not ok then
+        error(err, 0)
+    end
+end
+
 function My_buffs_control_BUFF_ON_MSG(frame, msg, argStr, argNum)
     local origin = g.FUNCS and g.FUNCS["BUFF_ON_MSG"]
     if type(origin) ~= "function" then
@@ -434,6 +496,11 @@ function My_buffs_control_BUFF_ON_MSG(frame, msg, argStr, argNum)
         return origin(frame, msg, argStr, argNum)
     end
     My_buffs_control_stat_bump("msg")
+    -- 新しいバフ欄は通知ごとに全部描き直すので、通知を止めても隠せない。毎回素を呼び、
+    -- 呼んでいる間だけ隠すバフを見えなくする(下の旧来の経路は通らない)。
+    if My_buffs_control_is_rebuild_ui() then
+        return My_buffs_control_call_filtered(origin, frame, msg, argStr, argNum)
+    end
     -- **「隠すバフか」を先に見ること。** 通知の大半は隠さないバフで、それらは素へ流すだけ。
     -- セパレートバフ欄の判定(BUFF_CHECK_SEPARATELIST = ui.buff.IsBuffSeparate)を手前に置くと、
     -- 素も同じ判定をするので、通知 1 件ごとに 2 度引くことになる(レイドで実測 1 秒 10 件超)。

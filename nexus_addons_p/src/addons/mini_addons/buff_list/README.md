@@ -12,6 +12,7 @@
 ## 使い方
 
 一覧ウィンドウでバフごとにチェックを付けると、そのバフを PT メンバーのバフ欄へ出します。
+チェックを外したバフだけが隠れます。一度も設定していないバフはチェックが付いた状態で並び、そのまま表示されます。
 
 * 検索欄で絞り込めます。`全部ON` / `全部OFF` の**対象は「今見えている分」だけ**です。
 * `バックアップ` で今のチェック状態を控え、`復元` でそこへ戻せます（控えは 1 つだけ。押すたびに上書き）。
@@ -19,9 +20,13 @@
 ## しくみ
 
 * 一覧に出すバフの列挙は `Mini_addons_buff_list_each` **1 箇所に寄せてあります**。
-  表示と一括操作で条件（Group1 / ShowIcon / TeamLevel 除外 / 検索語 / アイコン無しの除外）が
+  表示と一括操作で条件（Group1 / `party_buff_display` に載っているか / TeamLevel 除外 / 検索語 / アイコン無しの除外）が
   分かれると、**見えているものと一括操作の対象が食い違い**、出ていないバフまで切り替わります。
-* 反映は `ON_PARTYINFO_BUFFLIST_UPDATE` で行います。
+* 反映は素の `ON_PARTYINFO_BUFFLIST_UPDATE` / `ON_PARTYINFO_INST_UPDATE` に掛けたフックで行います。
+  **素の本文は写さず**、素を呼んでいる間だけ `GetClass("party_buff_display", ...)` を差し替え、
+  隠すバフを「パーティ窓に出ないバフ」に見せます（2026-12-25 のパッチで素の描画が
+  local の `PARTYINFO_DRAW_MEMBER_BUFF` に移ったため。`ON_PARTYINFO_UPDATE` は他のアドオンが
+  掛けているので触らず、次の `PARTY_INST_UPDATE` で隠れます）。
 * ウィンドウは ESC で閉じられます（`Mini_addons_buff_list_ESCAPE_PRESSED`）。
 
 ## 注意

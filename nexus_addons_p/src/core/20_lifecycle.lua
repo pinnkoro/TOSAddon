@@ -345,7 +345,9 @@ function _nexus_addons_p_init_addons(is_toggle, toggled_addon_name, _nexus_addon
         end
         if type(func) == "function" then
             local func_start = imcTime.GetAppTimeMS()
+            g.hook_audit_current = name
             local success, err = pcall(func)
+            g.hook_audit_current = nil
             local func_end = imcTime.GetAppTimeMS()
             local duration = func_end - func_start
             if not success then
@@ -421,6 +423,10 @@ function _nexus_addons_p_init_addons(is_toggle, toggled_addon_name, _nexus_addon
         end
     end
     if not is_toggle then
+        -- マップ移動ごとの同期初期化。非同期側(_nexus_addons_p_async_safe_call)の完了時と同じ集計
+        g.hook_audit_report("init")
+    end
+    if not is_toggle then
         if g.error_count == 0 then
             ts("All add-ons initialized successfully.")
         else
@@ -453,6 +459,7 @@ function _nexus_addons_p_async_safe_call(_nexus_addons_p)
             -- アドオンの init 行の有無、そして上の「開始」の行が出す目安の秒数を見ること。
             g.vlog("非同期の初期化が完了(%d 件 / 失敗 %d 件 / %d ms)", func_index - 1, g.error_count or 0,
                 imcTime.GetAppTimeMS() - (g.init_started_ms or imcTime.GetAppTimeMS()))
+            g.hook_audit_report("init")
             if g.error_count == 0 then
                 ts("All add-ons initialized successfully.")
             else
@@ -469,7 +476,9 @@ function _nexus_addons_p_async_safe_call(_nexus_addons_p)
         end
         if type(init_func) == "function" then
             local func_start = imcTime.GetAppTimeMS()
+            g.hook_audit_current = func_name
             local success, err = pcall(init_func)
+            g.hook_audit_current = nil
             local func_end = imcTime.GetAppTimeMS()
             local duration = func_end - func_start
             ts(string.format("init ADDON: %s (%d ms)", func_name, duration))

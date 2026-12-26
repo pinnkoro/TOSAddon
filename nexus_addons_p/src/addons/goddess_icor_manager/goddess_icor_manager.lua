@@ -100,8 +100,19 @@ function goddess_icor_manager_on_init()
         Goddess_icor_manager_frame_init()
     end
     -- ESC は core 側でまとめて受ける(ここで購読すると他のウィンドウも一緒に閉じる)
-    g.setup_hook(Goddess_icor_manager__GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC,
-        "_GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC")
+    --
+    -- 刻印保存で「どのプリセット・部位にどのイコルを刻んだか」を覚える(一覧の [段] 表記に使う)。
+    -- 2026-12-25 のパッチ前は素の _GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC の本文を写して
+    -- 置き換えていたが、写し元ごと消えた(Issue #94 / CLAUDE.md「素の関数を書き写さない」)。
+    -- 新しい素(addon.ipf/goddess_equip_manager/goddess_equip_manager.lua)の刻印保存は
+    --   GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC(確認窓を出す)
+    --   → GODDESS_MGR_ENGRAVE_CONFIRM_SAVE(送信) → ON_SUCCESS_RANDOMOPTION_ENGRAVE_ICOR(成功)
+    -- の流れで、選択は local の engrave.save にしか無い。素は 1 行も書き写さず、
+    -- 確認窓を出した時点の画面から選択を読んで控え、成功の合図で保存する。
+    g.setup_hook_and_event(g.addon, "GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC",
+        "Goddess_icor_manager_GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC", true)
+    g.setup_hook_and_event(g.addon, "ON_SUCCESS_RANDOMOPTION_ENGRAVE_ICOR",
+        "Goddess_icor_manager_ON_SUCCESS_RANDOMOPTION_ENGRAVE_ICOR", true)
     g.setup_hook_and_event(g.addon, "GODDESS_EQUIP_MANAGER_OPEN", "Goddess_icor_manager_GODDESS_EQUIP_MANAGER_OPEN",
         true)
 end
@@ -111,9 +122,12 @@ function Goddess_icor_manager_frame_init()
     local inventoryGbox = inventory:GetChild("inventoryGbox")
     inventoryGbox:RemoveChild("icor_btn")
     if g.settings.goddess_icor_manager.use == 0 then
+        DESTROY_CHILD_BYNAME(inventory, "icor_pic")
+        g.inventory_toolbar_layout()
         return
     end
-    local icor_pic = inventory:CreateOrGetControl("picture", "icor_pic", 440, 345, 30, 30)
+    -- 置き場所はタイトル帯(g.inventory_toolbar_layout が並べる)
+    local icor_pic = inventory:CreateOrGetControl("picture", "icor_pic", 0, 0, 30, 30)
     AUTO_CAST(icor_pic) -- 11201008
     local icor_cls = GetClassByType("Item", 11201008)
     icor_pic:SetImage(icor_cls.Icon)
@@ -121,6 +135,7 @@ function Goddess_icor_manager_frame_init()
     icor_pic:SetSkinName("test_red_button")
     icor_pic:SetEventScript(ui.LBUTTONUP, "Goddess_icor_manager_list_init")
     icor_pic:SetTextTooltip("{ol}Goddes Icor Manager")
+    g.inventory_toolbar_layout()
 end
 
 function Goddess_icor_manager_list_init(frame, ctrl, str, page)
@@ -398,21 +413,30 @@ function Goddess_icor_manager_equip_gbox_init(gim)
     for i = 1, #status_table do
         local status_str = status_table[i]
         local child_frame = GET_CHILD_RECURSIVELY(status, status_str)
-        local level = info.GetLevel(session.GetMyHandle())
-        local setting_num = level * 30
-        local setting_num2 = level * 15
-        local child_title = GET_CHILD(child_frame, "title", "ui::CRichText"):GetText()
-        local titletext = status_gb:CreateOrGetControl("richtext", "titletext" .. i, 10, i * 30 - 20)
-        titletext:SetText("{ol}" .. child_title)
-        titletext:AdjustFontSizeByWidth(230)
-        local child_stat = GET_CHILD(child_frame, "stat", "ui::CRichText"):GetText()
-        local stattext = status_gb:CreateOrGetControl("richtext", "stattext" .. i, 240, i * 30 - 20)
-        if i <= 4 or (i >= 9 and i <= 13) then
-            stattext:SetText("{ol}" .. child_stat .. " {#FFFFFF}(" .. setting_num .. ")")
-        elseif i >= 5 and i <= 8 then
-            stattext:SetText("{ol}" .. child_stat .. " {#FFFFFF}(" .. setting_num2 .. ")")
-        elseif i >= 14 then
-            stattext:SetText("{ol}" .. child_stat)
+        -- 2026-12-25 のパッチで status 窓も作り直された。行が見つからなければその行だけ飛ばす
+        -- (ここで落ちると一覧そのものが開かない)
+        local title_ctrl = child_frame and GET_CHILD(child_frame, "title", "ui::CRichText")
+        local stat_ctrl = child_frame and GET_CHILD(child_frame, "stat", "ui::CRichText")
+        if not title_ctrl or not stat_ctrl then
+            g.vlog("{#FF6347}goddess_icor_manager: status 窓に %s の行(title / stat)が無い。目安表示を飛ばす{/}",
+                status_str)
+        else
+            local level = info.GetLevel(session.GetMyHandle())
+            local setting_num = level * 30
+            local setting_num2 = level * 15
+            local child_title = title_ctrl:GetText()
+            local titletext = status_gb:CreateOrGetControl("richtext", "titletext" .. i, 10, i * 30 - 20)
+            titletext:SetText("{ol}" .. child_title)
+            titletext:AdjustFontSizeByWidth(230)
+            local child_stat = stat_ctrl:GetText()
+            local stattext = status_gb:CreateOrGetControl("richtext", "stattext" .. i, 240, i * 30 - 20)
+            if i <= 4 or (i >= 9 and i <= 13) then
+                stattext:SetText("{ol}" .. child_stat .. " {#FFFFFF}(" .. setting_num .. ")")
+            elseif i >= 5 and i <= 8 then
+                stattext:SetText("{ol}" .. child_stat .. " {#FFFFFF}(" .. setting_num2 .. ")")
+            elseif i >= 14 then
+                stattext:SetText("{ol}" .. child_stat)
+            end
         end
     end
     local inventory = ui.GetFrame("inventory")
@@ -435,7 +459,8 @@ function Goddess_icor_manager_list_close(frame)
     end
     local goddess_equip_manager = ui.GetFrame("goddess_equip_manager")
     if goddess_equip_manager then
-        goddess_equip_manager:SetLayerLevel(92) -- 92
+        -- 素の goddess_equip_manager.xml の layerlevel(2026-12-25 のパッチで 92 → 96)
+        goddess_equip_manager:SetLayerLevel(96)
         goddess_equip_manager:ShowWindow(0)
     end
     local inventory = ui.GetFrame("inventory")
@@ -715,8 +740,13 @@ function Goddess_icor_manager_swap_weapon_run(ctrl)
     return 0
 end
 
+-- 「刻印保存」ボタン。素の女神装備マネージャーを刻印タブ(保存)で開く。
+-- 2026-12-25 のパッチ前は素の窓を 485x460 に縮め、刻印保存の部品(rand_icor_text /
+-- goddess_icor_spot_list / before_preset_option_bg など)を並べ替えて小窓に仕立てていたが、
+-- 新しい素(addon.ipf/goddess_equip_manager/goddess_equip_manager.xml)ではその部品ごと無くなり、
+-- 刻印タブは部位・プリセット・イコルを 1 画面で選んで保存する作りになった。窓の中身には手を入れず、
+-- 素のタブ切り替え(GODDESS_MGR_TAB_CHANGE)で開いて、この一覧(レイヤー 121)より上に出すだけにする。
 function Goddess_icor_manager_icor_save_open(parent, ctrl)
-    parent:ShowWindow(0)
     local inputstring = ui.GetFrame("inputstring")
     AUTO_CAST(inputstring)
     inputstring:SetLayerLevel(123) -- 98
@@ -724,75 +754,17 @@ function Goddess_icor_manager_icor_save_open(parent, ctrl)
     inventory:SetLayerLevel(122) -- 95
     local goddess_equip_manager = ui.GetFrame("goddess_equip_manager")
     goddess_equip_manager:ShowWindow(1)
-    ui.CloseFrame("rareoption")
-    ui.CloseFrame("item_cabinet")
-    for i = 1, #revertrandomitemlist do
-        local revert_name = revertrandomitemlist[i]
-        local revert_frame = ui.GetFrame(revert_name)
-        if revert_frame ~= nil and revert_frame:IsVisible() == 1 then
-            ui.CloseFrame(revert_name)
-        end
+    local main_tab = GET_CHILD_RECURSIVELY(goddess_equip_manager, "main_tab")
+    if main_tab == nil then
+        g.vlog("{#FF6347}goddess_icor_manager: 素の窓に main_tab が無い。刻印タブを開けない{/}")
+        return
     end
-    local main_tab = GET_CHILD_RECURSIVELY(goddess_equip_manager, "main_tab")
+    -- 素の main_tab の LBtnDownScp と同じ流れ(タブ 1 = 刻印。開くと保存タブが選ばれる)
     main_tab:SelectTab(1)
-    CLEAR_GODDESS_EQUIP_MANAGER(goddess_equip_manager)
-    TOGGLE_GODDESS_EQUIP_MANAGER_TAB(goddess_equip_manager, 1)
+    GODDESS_MGR_TAB_CHANGE(main_tab, main_tab)
+    goddess_equip_manager:SetLayerLevel(122)
     ui.OpenFrame("inventory")
-    goddess_equip_manager:Resize(485, 460)
-    goddess_equip_manager:SetPos(1430, 5)
-    goddess_equip_manager:SetLayerLevel(122) -- 92
-    local main_tab = GET_CHILD_RECURSIVELY(goddess_equip_manager, "main_tab")
-    main_tab:ShowWindow(0)
-    local bg = GET_CHILD(goddess_equip_manager, "bg")
-    bg:ShowWindow(1)
-    local manager_top = GET_CHILD(goddess_equip_manager, "manager_top")
-    manager_top:ShowWindow(0)
-    local close = GET_CHILD(goddess_equip_manager, "close")
-    close:ShowWindow(0)
-    local help = GET_CHILD(goddess_equip_manager, "help")
-    help:ShowWindow(0)
-    local bg = GET_CHILD(goddess_equip_manager, "bg")
-    bg:SetMargin(0, 0, 0, 0)
-    local bg_inner = GET_CHILD(bg, "bg_inner")
-    bg_inner:SetSkinName("None")
-    bg:Resize(485, 460)
-    local randomoption_bg = GET_CHILD(bg, "randomoption_bg")
-    randomoption_bg:SetSkinName("None")
-    randomoption_bg:SetMargin(0, 0, 0, 0)
-    local randomoption_tab = GET_CHILD(randomoption_bg, "randomoption_tab")
-    randomoption_tab:ShowWindow(0)
-    local rand_icor_text = GET_CHILD_RECURSIVELY(randomoption_bg, "rand_icor_text") --
-    rand_icor_text:ShowWindow(0)
-    local rand_icor_slot = GET_CHILD_RECURSIVELY(randomoption_bg, "rand_icor_slot")
-    rand_icor_slot:SetMargin(10, 30, 0, 0)
-    local goddess_icor_spot_text = GET_CHILD_RECURSIVELY(randomoption_bg, "goddess_icor_spot_text")
-    goddess_icor_spot_text:SetMargin(10, 25, 0, 0)
-    local goddess_icor_spot_list = GET_CHILD_RECURSIVELY(randomoption_bg, "goddess_icor_spot_list")
-    goddess_icor_spot_list:SetMargin(10, 50, 0, 0)
-    local before_preset_option_text = GET_CHILD_RECURSIVELY(randomoption_bg, "before_preset_option_text")
-    before_preset_option_text:SetMargin(155, 180, 0, 0)
-    local before_preset_option_bg = GET_CHILD_RECURSIVELY(randomoption_bg, "before_preset_option_bg")
-    before_preset_option_bg:SetGravity(ui.RIGHT, ui.TOP)
-    before_preset_option_bg:Resize(310, 140)
-    local current_icor_option_text = GET_CHILD_RECURSIVELY(randomoption_bg, "current_icor_option_text")
-    current_icor_option_text:SetMargin(0, 0, 205, 0)
-    local current_icor_option_bg = GET_CHILD_RECURSIVELY(randomoption_bg, "current_icor_option_bg")
-    AUTO_CAST(current_icor_option_bg)
-    current_icor_option_bg:SetGravity(ui.RIGHT, ui.TOP)
-    current_icor_option_bg:Resize(310, 140)
-    local exec_btn = goddess_equip_manager:CreateOrGetControl("button", "exec_btn", 15, 345, 150, 60)
-    local text = g.lang == "Japanese" and "{@st41b}{s18}刻印保存" or "{@st41b}{s18}Icor save"
-    exec_btn:SetText(text)
-    AUTO_CAST(exec_btn)
-    exec_btn:SetSkinName("relic_btn_purple")
-    exec_btn:SetEventScript(ui.LBUTTONUP, "GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC")
-    local close_btn = goddess_equip_manager:CreateOrGetControl("button", "close_btn", 0, 0, 30, 30)
-    AUTO_CAST(close_btn)
-    close_btn:SetImage("testclose_button")
-    close_btn:SetGravity(ui.RIGHT, ui.TOP)
-    close_btn:SetEventScript(ui.LBUTTONUP, "Goddess_icor_manager_list_close")
-    current_icor_option_bg:SetMargin(0, 30, 145, 0)
-    before_preset_option_bg:SetMargin(0, 210, 145, 0)
+    g.vlog("goddess_icor_manager: 刻印保存を開いた main_tab=%d", main_tab:GetSelectItemIndex())
 end
 
 function Goddess_icor_manager_save_setname(inputstring, ctrl, str, ctrl_key)
@@ -1224,140 +1196,124 @@ function Goddess_icor_manager_set_error_end(frame)
     return
 end
 
+-- 一覧の「E」ボタン。そのプリセットの刻印を 1 部位だけ装備へ適用する。
+-- 2026-12-25 のパッチ前は素の GODDESS_MGR_RANDOMOPTION_APPLY_OPEN で適用タブを開き、
+-- 部位ごとの行(rand_slot_<部位>)のチェックと slot の ITEM_GUID を読んでいたが、どちらも
+-- 新しい素から消えた。送る中身は新しい素の _GODDESS_MGR_RANDOMOPTION_APPLY_EXEC と同じ
+-- (装備の GUID / 引数は部位名 → プリセット番号)なので、素の窓の部品を介さずに装備から直接組む
+-- (Goddess_icor_manager_set_change_action と同じ形)。
 function Goddess_icor_manager_equip_button(parent, ctrl, slot_index_str, page_index)
+    local slot_info = g.gim_slot_list[tonumber(slot_index_str) or 0]
+    if not slot_info then
+        return
+    end
     local goddess_equip_manager = ui.GetFrame("goddess_equip_manager")
     if not goddess_equip_manager then
         return
     end
     goddess_equip_manager:ShowWindow(1)
-    GODDESS_MGR_RANDOMOPTION_APPLY_OPEN(goddess_equip_manager)
     session.ResetItemList()
-    local target_slot_index = tonumber(slot_index_str)
-    local arg_list = NewStringList()
-    local apply_cnt = 0
-    for i = 1, #g.gim_slot_list do
-        local slot_info = g.gim_slot_list[i]
-        local ctrl_set = GET_CHILD_RECURSIVELY(goddess_equip_manager, "rand_slot_" .. slot_info.slot_name)
-        local checkbox = GET_CHILD(ctrl_set, "checkbox")
-        if i == target_slot_index then
-            checkbox:SetCheck(1)
-        else
-            checkbox:SetCheck(0)
-        end
-        if checkbox:IsChecked() == 1 then
-            local tgt_item = session.GetEquipItemBySpot(item.GetEquipSpotNum(slot_info.slot_name))
-            if tgt_item then
-                if tgt_item.isLockState then
-                    ui.SysMsg(ClMsg("MaterialItemIsLock"))
-                    return
-                end
-                local slot = GET_CHILD(ctrl_set, "slot")
-                AUTO_CAST(slot)
-                local guid = slot:GetUserValue("ITEM_GUID")
-                if guid ~= "None" then
-                    session.AddItemID(guid, 1)
-                    arg_list:Add(slot_info.slot_name)
-                    apply_cnt = apply_cnt + 1
-                end
-            end
-        end
-    end
-    if apply_cnt == 0 then
+    local tgt_item = session.GetEquipItemBySpot(item.GetEquipSpotNum(slot_info.slot_name))
+    local guid = tgt_item and tgt_item:GetIESID() or "None"
+    if not tgt_item or guid == "None" or guid == "0" then
         ui.SysMsg(ClMsg("NoSelectedItem"))
         return
     end
-    arg_list:Add(page_index)
-    local result_list = session.GetItemIDList()
-    item.DialogTransaction("ICOR_PRESET_ENGRAVE_APPLY", result_list, "", arg_list)
+    if tgt_item.isLockState then
+        ui.SysMsg(ClMsg("MaterialItemIsLock"))
+        return
+    end
+    session.AddItemID(guid, 1)
+    local arg_list = NewStringList()
+    arg_list:Add(slot_info.slot_name)
+    arg_list:Add(tostring(page_index))
+    g.vlog("goddess_icor_manager: 刻印を 1 部位に適用 spot=%s preset=%s", slot_info.slot_name, tostring(page_index))
+    item.DialogTransaction("ICOR_PRESET_ENGRAVE_APPLY", session.GetItemIDList(), "", arg_list)
     local page = ctrl:GetUserIValue("PAGE")
     ReserveScript(string.format("Goddess_icor_manager_list_init(nil,nil,nil, %d)", page), g.gim_settings.delay or 0.5)
 end
 
+-- 素の窓を開いたとき、刻印保存(Goddess_icor_manager_icor_save_open)で上げたレイヤーを戻す。
+-- パッチ前はここで小窓に縮めた素の窓を 1270x900 へ戻していたが、新しい素は窓の大きさも部品も
+-- 違い(1060x722)、こちらももう窓の形を変えないので、レイヤーだけを扱う。
+-- 一覧(gim)を開いている間は刻印保存の最中なので上げたままにする。
 function Goddess_icor_manager_GODDESS_EQUIP_MANAGER_OPEN(my_frame, my_msg)
     local goddess_equip_manager = ui.GetFrame("goddess_equip_manager")
-    goddess_equip_manager:Resize(1270, 900)
-    goddess_equip_manager:SetGravity(ui.LEFT, ui.CENTER_VERT)
-    goddess_equip_manager:SetMargin(89, 0, 0, 0);
-    goddess_equip_manager:SetLayerLevel(92)
-    local main_tab = GET_CHILD_RECURSIVELY(goddess_equip_manager, "main_tab")
-    main_tab:ShowWindow(1)
-    local manager_top = GET_CHILD(goddess_equip_manager, "manager_top")
-    manager_top:ShowWindow(1)
-    local close = GET_CHILD(goddess_equip_manager, "close")
-    close:ShowWindow(1)
-    local help = GET_CHILD(goddess_equip_manager, "help")
-    help:ShowWindow(1)
-    local bg = GET_CHILD(goddess_equip_manager, "bg")
-    bg:SetMargin(0, 10, 0, 0);
-    local bg_inner = GET_CHILD(bg, "bg_inner")
-    bg_inner:SetSkinName("relic_frame_bg")
-    bg:Resize(1218, 890)
-    local randomoption_bg = GET_CHILD(bg, "randomoption_bg")
-    randomoption_bg:SetGravity(ui.LEFT, ui.TOP)
-    randomoption_bg:SetMargin(112, 66, 0, 0);
-    local randomoption_tab = GET_CHILD(randomoption_bg, "randomoption_tab")
-    randomoption_tab:ShowWindow(1)
-    local rand_icor_slot = GET_CHILD_RECURSIVELY(randomoption_bg, "rand_icor_slot")
-    rand_icor_slot:SetMargin(50, 70, 0, 0);
-    local goddess_icor_spot_text = GET_CHILD_RECURSIVELY(randomoption_bg, "goddess_icor_spot_text")
-    goddess_icor_spot_text:SetMargin(50, 25, 0, 0);
-    local goddess_icor_spot_list = GET_CHILD_RECURSIVELY(randomoption_bg, "goddess_icor_spot_list")
-    goddess_icor_spot_list:SetMargin(50, 50, 0, 0);
-    local before_preset_option_text = GET_CHILD_RECURSIVELY(randomoption_bg, "before_preset_option_text")
-    before_preset_option_text:SetMargin(240, 280, 0, 0);
-    local before_preset_option_bg = GET_CHILD_RECURSIVELY(randomoption_bg, "before_preset_option_bg")
-    before_preset_option_bg:SetMargin(0, 310, 50, 0)
-    before_preset_option_bg:Resize(319, 140)
-    local current_icor_option_text = GET_CHILD_RECURSIVELY(randomoption_bg, "current_icor_option_text")
-    current_icor_option_text:SetMargin(0, 40, 120, 0);
-    local current_icor_option_bg = GET_CHILD_RECURSIVELY(randomoption_bg, "current_icor_option_bg")
-    current_icor_option_bg:SetMargin(0, 70, 50, 0)
-    current_icor_option_bg:Resize(319, 140)
-    goddess_equip_manager:RemoveChild("exec_btn")
-    goddess_equip_manager:RemoveChild("close_btn")
+    local gim = ui.GetFrame(addon_name_lower .. "gim")
+    if not goddess_equip_manager or (gim and gim:IsVisible() == 1) then
+        return
+    end
+    -- 素の goddess_equip_manager.xml の layerlevel
+    goddess_equip_manager:SetLayerLevel(96)
 end
 
-function Goddess_icor_manager__GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC()
+-- 刻印保存の確認窓を出した時点の選択を控える。素の選択(local の engrave.save)は外から読めないので、
+-- 素が描いた画面から読む(どれも素の GODDESS_MGR_ENGRAVE_REFRESH が書く):
+--   プリセット … randomoption_bg の 'PRESET_INDEX'(choice.preset or 0)
+--   部位       … rand_rail の rand_part_<部位> のうち 'selected' が出ている行
+--   イコル     … rand_icor_slot の 'ITEM_GUID'
+function Goddess_icor_manager_GODDESS_MGR_RANDOMOPTION_ENGRAVE_ICOR_EXEC()
+    g.gim_pending_engrave = nil
     local goddess_equip_manager = ui.GetFrame("goddess_equip_manager")
     if not goddess_equip_manager then
         return
     end
-    session.ResetItemList()
-    local rand_icor_slot = GET_CHILD_RECURSIVELY(goddess_equip_manager, "rand_icor_slot")
-    local tgt_guid = rand_icor_slot:GetUserValue("ITEM_GUID")
-    local tgt_item = session.GetInvItemByGuid(tgt_guid)
-    if not tgt_item then
-        ui.SysMsg(ClMsg("NoSelectedItem"))
-        return
-    end
-    if tgt_item.isLockState == true then
-        ui.SysMsg(ClMsg("MaterialItemIsLock"))
-        return
-    end
-    local obj = GetIES(tgt_item:GetObject())
-    session.AddItemID(tgt_guid, 1)
     local randomoption_bg = GET_CHILD_RECURSIVELY(goddess_equip_manager, "randomoption_bg")
+    local rand_icor_slot = GET_CHILD_RECURSIVELY(goddess_equip_manager, "rand_icor_slot")
+    local rand_rail = GET_CHILD_RECURSIVELY(goddess_equip_manager, "rand_rail")
+    if not randomoption_bg or not rand_icor_slot or not rand_rail then
+        g.vlog("{#FF6347}goddess_icor_manager: 刻印保存の部品(randomoption_bg / rand_icor_slot / rand_rail)が" ..
+                   "見つからない。刻んだイコルを記録できない{/}")
+        return
+    end
     local index = randomoption_bg:GetUserValue("PRESET_INDEX")
-    local spot = rand_icor_slot:GetUserValue("EQUIP_SPOT")
-    local arg_list = NewStringList()
-    arg_list:Add(index)
-    local cls_id = obj.ClassID
-    if shared_item_goddess_icor.get_goddess_icor_grade(obj) > 0 then
-        arg_list:Add(spot)
+    local spot = nil
+    for i = 1, #g.gim_slot_list do
+        local slot_name = g.gim_slot_list[i].slot_name
+        local row = GET_CHILD(rand_rail, "rand_part_" .. slot_name)
+        local selected = row and GET_CHILD(row, "selected")
+        if selected and selected:IsVisible() == 1 then
+            spot = slot_name
+            break
+        end
+    end
+    local tgt_item = session.GetInvItemByGuid(rand_icor_slot:GetUserValue("ITEM_GUID"))
+    local obj = tgt_item and GetIES(tgt_item:GetObject())
+    if not obj or not spot or index == "None" or index == "0" then
+        g.vlog("goddess_icor_manager: 刻印保存の選択を読めなかった preset=%s spot=%s icor=%s", tostring(index),
+            tostring(spot), tostring(obj ~= nil))
+        return
+    end
+    g.gim_pending_engrave = {
+        index = index,
+        spot = spot,
+        cls_id = obj.ClassID
+    }
+    g.vlog("goddess_icor_manager: 刻印保存を控えた preset=%s spot=%s cls_id=%d", index, spot, obj.ClassID)
+end
+
+-- 刻印保存の成功(素の ON_SUCCESS_RANDOMOPTION_ENGRAVE_ICOR)。控えた選択を記録して一覧を描き直す。
+function Goddess_icor_manager_ON_SUCCESS_RANDOMOPTION_ENGRAVE_ICOR()
+    local pending = g.gim_pending_engrave
+    g.gim_pending_engrave = nil
+    if not pending then
+        g.vlog("goddess_icor_manager: 刻印保存が成功したが控えが無い(記録しない)")
+        return
     end
     local settings_cid = g.gim_settings[g.cid]
+    if not settings_cid then
+        return
+    end
     if not settings_cid.icor_ids then
         settings_cid.icor_ids = {}
     end
-    if not settings_cid.icor_ids[index] or type(settings_cid.icor_ids[index]) ~= "table" then
-        settings_cid.icor_ids[index] = {}
+    if type(settings_cid.icor_ids[pending.index]) ~= "table" then
+        settings_cid.icor_ids[pending.index] = {}
     end
-    settings_cid.icor_ids[index][spot] = cls_id
-    local result_list = session.GetItemIDList()
-    item.DialogTransaction("ICOR_PRESET_ENGRAVE_ICOR", result_list, "", arg_list)
+    settings_cid.icor_ids[pending.index][pending.spot] = pending.cls_id
     Goddess_icor_manager_save_settings()
-    local rand_icor_mat_bg = GET_CHILD_RECURSIVELY(goddess_equip_manager, "rand_icor_mat_bg")
-    GODDESS_MGR_ENGRAVE_ICOR_CLEAR_BTN(rand_icor_mat_bg)
+    g.vlog("goddess_icor_manager: 刻んだイコルを記録した preset=%s spot=%s cls_id=%d", pending.index, pending.spot,
+        pending.cls_id)
     local gim = ui.GetFrame(addon_name_lower .. "gim")
     if gim and gim:IsVisible() == 1 then
         local page = gim:GetUserIValue("PAGE")

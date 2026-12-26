@@ -306,8 +306,11 @@ function indun_list_viewer_on_init()
         end
     end
     -- ESC は core 側でまとめて受ける(ここで購読すると他のウィンドウも一緒に閉じる)
-    g.setup_hook_and_event(g.addon, "STATUS_SELET_REPRESENTATION_CLASS",
-        "Indun_list_viewer_STATUS_SELET_REPRESENTATION_CLASS", true)
+    -- 代表クラスの変更は、サーバーから返る UPDATE_REPRESENTATION_CLASS_ICON(argNum = 新しい代表クラスの ID)で受ける。
+    -- 2026-12-25 のパッチで素の STATUS_SELET_REPRESENTATION_CLASS は消え、変更の入口は status 窓の
+    -- ドロップリスト(STATUS_F1_SELECT_CLASS → ChangeRepresentationClass)になった。メッセージは新旧どちらの
+    -- クライアントでも出る(素の status.lua / headsupdisplay.lua が購読している)ので、入口のフックより確実。
+    g.register_msg("UPDATE_REPRESENTATION_CLASS_ICON", "Indun_list_viewer_UPDATE_REPRESENTATION_CLASS_ICON")
     g.setup_hook(Indun_list_viewer_EXPIREDITEM_ALERT_OK_BTN, "EXPIREDITEM_ALERT_OK_BTN")
 end
 
@@ -578,11 +581,13 @@ function Indun_list_viewer_sort_characters()
     table.sort(g.ilv_sorted_settings, sort_layer_order)
 end
 
-function Indun_list_viewer_STATUS_SELET_REPRESENTATION_CLASS(my_frame, my_msg)
-    if not g.ilv_settings then
+function Indun_list_viewer_UPDATE_REPRESENTATION_CLASS_ICON(frame, msg, arg_str, representation_id)
+    if not g.ilv_settings or not g.ilv_settings.chars or not g.ilv_settings.chars[g.login_name] then
+        g.vlog("indun_list_viewer: 代表クラスの変更を受けたが、設定がまだ無い id=%s", tostring(representation_id))
         return
     end
-    local _, select_key = g.get_event_args(my_msg)
+    g.vlog("indun_list_viewer: 代表クラスが変わった id=%s", tostring(representation_id))
+    local select_key = representation_id
     local pc_job_info = session.GetMainSession():GetPCJobInfo()
     local job_count = pc_job_info:GetJobCount()
     local job_id_parts = {}

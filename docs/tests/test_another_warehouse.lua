@@ -303,6 +303,49 @@ check("2 回目以降は計算し直さない", #pos_calls, 0)
 check("x は動かない", g.awh_settings.etc.fav_x, 500)
 check("y は動かない", g.awh_settings.etc.fav_y, 300)
 
+print("[12] 分類はタグ方式（2026-12-25 の刷新で inven_baseid を引けなくなった）")
+-- 素の INV_GET_ITEM_TAG（shared.ipf/script/inventory_item_tags.lua）の代わり。
+-- 中身の分け方は素に任せているので、ここで見るのは AWH 側の扱いだけ:
+-- シルバーとクエスト品は出さない / タグが付かないものは「その他」へ寄せる（捨てない）。
+MONEY_NAME = "Vis"
+_G.INV_GET_ITEM_TAGS = function()
+    return {'Equip', 'Gem', 'Card', 'Look', 'Growth', 'Entry', 'Consume', 'Craft', 'Coin', 'Life', 'Archeology',
+            'Quest'}
+end
+_G.INV_GET_ITEM_TAG = function(cls)
+    return cls.tag, cls.detail
+end
+_G.TryGetProp = function(obj, key, default)
+    local v = obj and obj[key]
+    if v == nil then
+        return default
+    end
+    return v
+end
+g.awh_tab_keys = nil
+check("シルバーは出さない", Another_warehouse_classify({ClassName = "Vis"}), nil)
+check("GroupName が Money も出さない", Another_warehouse_classify({ClassName = "x", GroupName = "Money"}), nil)
+check("クエスト品は出さない", Another_warehouse_classify({ClassName = "q", tag = "Quest"}), nil)
+check("タグ無しは「その他」", Another_warehouse_classify({ClassName = "u"}), g.AWH_OTHER_GROUP)
+local tag, detail = Another_warehouse_classify({ClassName = "w", tag = "Equip", detail = "Weapon"})
+check("タグはそのまま", tag, "Equip")
+check("小分類もそのまま", detail, "Weapon")
+local keys = Another_warehouse_tab_keys()
+check("タブ 1 番は「すべて」", keys[1], "All")
+check("タブの数（Quest を除く 11 + すべて）", #keys, 12)
+local has_quest = false
+for _, k in ipairs(keys) do
+    has_quest = has_quest or k == "Quest"
+end
+check("Quest のタブは無い", has_quest, false)
+check("お気に入りのタブ番号がタグのタブと重ならない", keys[g.AWH_FAVORITE_TAB], nil)
+check("同じ小分類名でもタグが違えば別のスロットセット",
+    Another_warehouse_slotset_name("Craft", "Material") ~= Another_warehouse_slotset_name("Archeology", "Material"),
+    true)
+check("小分類の無いタグ", Another_warehouse_slotset_name("Entry", nil), "sset_Entry_None")
+check("小分類の順は素と同じ", Another_warehouse_detail_order("Equip", "Armor"), 2)
+check("知らない小分類は末尾", Another_warehouse_detail_order("Equip", "New"), 5)
+
 if failures > 0 then
     print(string.format("FAILED: %d 件", failures))
     os.exit(1)

@@ -113,7 +113,7 @@ function Relic_change_relicmanager_open(relic_change, slot)
     if inventory:IsVisible() == 0 then
         UI_TOGGLE_INVENTORY()
         local inventype_Tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-        inventype_Tab:SelectTab(6)
+        g.inv_select_category_tab(inventype_Tab, 6)
     end
     local relicmanager = ui.GetFrame("relicmanager")
     relicmanager:ShowWindow(1)
@@ -186,7 +186,7 @@ function Relic_change_end(relicmanager)
     if inventory:IsVisible() == 1 then
         UI_TOGGLE_INVENTORY()
         local inventype_Tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
-        inventype_Tab:SelectTab(0)
+        g.inv_select_category_tab(inventype_Tab, 0)
     end
     ui.SysMsg("[RC]End of Operation")
 end

@@ -7,7 +7,10 @@ function Mini_addons_buff_list_each(filter_text, func)
     local cls_list, count = GetClassList("Buff")
     for i = 0, count - 1 do
         local buff_cls = GetClassByIndexFromList(cls_list, i)
-        if buff_cls and buff_cls.Group1 == "Buff" and IS_PARTY_INFO_SHOWICON(buff_cls.ShowIcon) == true and
+        -- パーティ窓に出るバフの条件は、2026-12-25 のパッチで旧 IS_PARTY_INFO_SHOWICON による ShowIcon の判定から
+        -- party_buff_display の一覧に載っているかへ変わった(addon.ipf/partyinfo/partyinfo.lua の
+        -- PARTYINFO_DRAW_MEMBER_BUFF)。素と同じ条件で並べないと、出ないバフに設定が付く。
+        if buff_cls and buff_cls.Group1 == "Buff" and GetClass("party_buff_display", buff_cls.ClassName) ~= nil and
             buff_cls.ClassName ~= "TeamLevel" then
             local buff_name = dictionary.ReplaceDicIDInCompStr(buff_cls.Name)
             if filter_text == "" or string.find(buff_name, filter_text) then
@@ -211,6 +214,12 @@ function Mini_addons_buff_list_open(frame, ctrl, ctrl_text, num)
         buffcheck:AdjustFontSizeByWidth(380)
         y = y + 35
     end)
+    -- 0 件なら party_buff_display を引けていない(素の一覧名が変わった)疑いがある
+    if y == 0 and (ctrl_text or "") == "" then
+        core_g.vlog("{#FF6347}mini_addons: バフ一覧が 0 件。party_buff_display の一覧を引けていない疑い{/}")
+    else
+        core_g.vlog("mini_addons: バフ一覧 %d 件 filter=%s", y / 35, tostring(ctrl_text))
+    end
     buff_list:ShowWindow(1)
     -- 設定画面の「パーティーバフ」から開くサブ画面なので、設定画面と同じく ESC で閉じられる
     -- ようにする。検索し直すとこの関数がもう一度呼ばれるが、esc_register は同じフレームの
@@ -242,101 +251,80 @@ function Mini_addons_buff_check(frame, ctrl, str, buff_id)
     Mini_addons_save_buffs()
 end
 
-function Mini_addons_ON_PARTYINFO_BUFFLIST_UPDATE(partyinfo)
-    local partyinfo = ui.GetFrame("partyinfo")
-    if not partyinfo then
-        return
-    end
-    local pc_party = session.party.GetPartyInfo()
-    if pc_party == nil then
-        DESTROY_CHILD_BYNAME(partyinfo, "PTINFO_")
-        partyinfo:ShowWindow(0)
-        return
-    end
-    local list = session.party.GetPartyMemberList(0)
-    local count = list:Count()
-    local my_info = session.party.GetMyPartyObj()
-    for i = 0, count - 1 do
-        local party_member_info = list:Element(i)
-        if geMapTable.GetMapName(party_member_info:GetMapID()) ~= "None" then
-            local buff_count = party_member_info:GetBuffCount()
-            local party_info_ctrl_set = partyinfo:GetChild("PTINFO_" .. party_member_info:GetAID())
-            if party_info_ctrl_set then
-                local buff_list_slot_set = GET_CHILD(party_info_ctrl_set, "buffList", "ui::CSlotSet")
-                local debuff_list_slot_set = GET_CHILD(party_info_ctrl_set, "debuffList", "ui::CSlotSet")
-                for j = 0, buff_list_slot_set:GetSlotCount() - 1 do
-                    local slot = buff_list_slot_set:GetSlotByIndex(j)
-                    if not slot then
-                        break
-                    end
-                    slot:SetKeyboardSelectable(false)
-                    slot:ShowWindow(0)
-                end
-                for j = 0, debuff_list_slot_set:GetSlotCount() - 1 do
-                    local slot = debuff_list_slot_set:GetSlotByIndex(j)
-                    if not slot then
-                        break
-                    end
-                    slot:ShowWindow(0)
-                end
-                if buff_count <= 0 then
-                    party_member_info:ResetBuff()
-                    buff_count = party_member_info:GetBuffCount()
-                end
-                if buff_count > 0 then
-                    local buff_index = 0
-                    local debuff_index = 0
-                    for j = 0, buff_count - 1 do
-                        local buff_id = party_member_info:GetBuffIDByIndex(j)
-                        local cls = GetClassByType("Buff", buff_id)
-                        if cls and IS_PARTY_INFO_SHOWICON(cls.ShowIcon) == true and cls.ClassName ~= "TeamLevel" then
-                            local buff_over = party_member_info:GetBuffOverByIndex(j)
-                            local buff_time = party_member_info:GetBuffTimeByIndex(j)
-                            local slot = nil
-                            if cls.Group1 == "Buff" then
-                                if g.settings.party_buff == 1 then
-                                    if g.buffs[tostring(buff_id)] == 1 then
-                                        slot = buff_list_slot_set:GetSlotByIndex(buff_index)
-                                        buff_index = buff_index + 1
-                                    end
-                                else
-                                    slot = buff_list_slot_set:GetSlotByIndex(buff_index)
-                                    buff_index = buff_index + 1
-                                end
-                            elseif cls.Group1 == "Debuff" then
-                                slot = debuff_list_slot_set:GetSlotByIndex(debuff_index)
-                                debuff_index = debuff_index + 1
-                            end
-                            if slot then
-                                local icon = slot:GetIcon()
-                                if not icon then
-                                    icon = CreateIcon(slot)
-                                end
-                                local handle = 0
-                                if my_info then
-                                    if my_info:GetMapID() == party_member_info:GetMapID() and my_info:GetChannel() ==
-                                        party_member_info:GetChannel() then
-                                        handle = party_member_info:GetHandle()
-                                    end
-                                end
-                                icon:SetDrawCoolTimeText(math.floor(buff_time / 1000))
-                                icon:SetTooltipType("buff")
-                                icon:SetTooltipArg(tostring(handle), buff_id, "")
-                                local image_name = "icon_" .. TryGetProp(cls, "Icon", "None")
-                                if image_name ~= "icon_None" then
-                                    icon:Set(image_name, "BUFF", buff_id, 0)
-                                end
-                                if buff_over > 1 then
-                                    slot:SetText("{s13}{ol}{b}" .. buff_over, "count", ui.RIGHT, ui.BOTTOM, 1, 2)
-                                else
-                                    slot:SetText("")
-                                end
-                                slot:ShowWindow(1)
-                            end
-                        end
-                    end
-                end
-            end
+-- PT メンバーのバフ欄から、一覧で外したバフを隠す(設定 party_buff)。
+--
+-- **素の本文を書き写さない**(Issue #94)。2026-12-25 のパッチで素のパーティ窓は作り直され、
+-- 描画は addon.ipf/partyinfo/partyinfo.lua の local 関数 PARTYINFO_DRAW_MEMBER_BUFF に移った。
+-- 入口は 3 つあり、どれも local の PARTYINFO_UPDATE_MEMBER_STATUS を経てそこへ来る:
+--   * ON_PARTYINFO_BUFFLIST_UPDATE(frame, msg, argStr) … PARTY_BUFFLIST_UPDATE(argStr = 対象の AID)
+--   * ON_PARTYINFO_INST_UPDATE(frame) … PARTY_INST_UPDATE(HP/SP の更新。頻繁に来る)
+--   * ON_PARTYINFO_UPDATE(frame, ...) … PARTY_UPDATE(組み直し。最後に全員ぶん描き直す)
+-- 新しい素は「パーティ窓に出すバフ」を GetClass("party_buff_display", cls.ClassName) ~= nil で
+-- 決めている(旧 IS_PARTY_INFO_SHOWICON による ShowIcon の判定の置き換え)。そこで、素を呼ぶ同期実行の
+-- 間だけ GetClass を差し替え、隠すバフ(Group1 == "Buff" かつ一覧でチェックが付いていないもの)
+-- については party_buff_display を引けなかったことにする。抜けるときは必ず戻す。
+-- デバフは従来どおり設定に関わらず出す。
+--
+-- 隠すのは一覧でチェックを外したバフ(g.buffs[id] == 0)だけ。**未設定は表示する。**
+-- 一覧のチェック欄は未設定を「表示する(1)」として描いており(Mini_addons_buff_list_open の
+-- SetCheck(g.buffs[id] or 1))、一括操作も同じ扱いなので、そちらに揃える。
+-- 旧版の写しは g.buffs[id] == 1 のときだけ表示していたので、新しく足されたバフや
+-- 一覧を一度も開いていないバフは、チェックが付いて見えるのに隠れていた(2026-12-26 に揃えた)。
+function Mini_addons_party_buff_hidden(buff_cls)
+    return buff_cls ~= nil and buff_cls.Group1 == "Buff" and g.buffs ~= nil and
+               tonumber(g.buffs[tostring(buff_cls.ClassID)]) == 0
+end
+
+function Mini_addons_party_buff_call(origin_name, frame, msg, arg_str, arg_num)
+    local origin = g.FUNCS and g.FUNCS[origin_name]
+    if type(origin) ~= "function" then
+        if not g.party_buff_no_origin_logged then
+            g.party_buff_no_origin_logged = true
+            core_g.vlog("{#FF6347}mini_addons: %s の素の実装が控えに無いので、PT バフの表示切替は効かない{/}",
+                origin_name)
         end
+        return
     end
+    -- OFF は素そのもの。**先に返すこと**(下の差し替えを OFF のときに通さない)。
+    if g.settings.party_buff ~= 1 then
+        return origin(frame, msg, arg_str, arg_num)
+    end
+    local orig_get_class = _G.GetClass
+    local hidden, shown = 0, 0
+    _G.GetClass = function(list_name, class_name, ...)
+        local cls = orig_get_class(list_name, class_name, ...)
+        if cls ~= nil and list_name == "party_buff_display" then
+            if Mini_addons_party_buff_hidden(orig_get_class("Buff", class_name)) then
+                hidden = hidden + 1
+                return nil
+            end
+            shown = shown + 1
+        end
+        return cls
+    end
+    local ok, err = pcall(origin, frame, msg, arg_str, arg_num)
+    _G.GetClass = orig_get_class
+    -- INST_UPDATE は HP の変化ごとに来るので、件数が変わったときだけ出す
+    local key = origin_name .. ":" .. tostring(arg_str)
+    local stat = hidden .. "/" .. shown
+    g.party_buff_last_stat = g.party_buff_last_stat or {}
+    if g.party_buff_last_stat[key] ~= stat then
+        g.party_buff_last_stat[key] = stat
+        core_g.vlog("mini_addons: PT バフ表示切替 %s aid=%s 隠した=%d 出した=%d", origin_name, tostring(arg_str),
+            hidden, shown)
+    end
+    if not ok then
+        core_g.vlog("{#FF6347}mini_addons: PT バフ表示切替で素が失敗: %s{/}", tostring(err))
+        error(err, 0)
+    end
+end
+
+function Mini_addons_ON_PARTYINFO_BUFFLIST_UPDATE(frame, msg, arg_str, arg_num)
+    return Mini_addons_party_buff_call("ON_PARTYINFO_BUFFLIST_UPDATE", frame, msg, arg_str, arg_num)
+end
+
+-- PARTY_INST_UPDATE でも素は全員のバフ欄を描き直す。ここも掛けないと、HP が動くたびに
+-- 隠したバフが戻ってくる(掛けるのは lifecycle/init.lua)。
+function Mini_addons_ON_PARTYINFO_INST_UPDATE(frame, msg, arg_str, arg_num)
+    return Mini_addons_party_buff_call("ON_PARTYINFO_INST_UPDATE", frame, msg, arg_str, arg_num)
 end
