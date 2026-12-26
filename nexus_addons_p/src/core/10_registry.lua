@@ -103,6 +103,20 @@ g._nexus_addons_p = {{
         old_init_func = "ANOTHER_WAREHOUSE_ON_INIT"
     }
 }, {
+    key = "another_inventory",
+    category = "storage",
+    since = g.VER_NEXT,
+    data = {
+        use = 0,
+        name = "Another Inventory",
+        frame_use = false,
+        config_func = "",
+        old_init_func = "",
+        list_mode = 0, -- 1 = カテゴリ別の一覧で表示中(タイトル帯のボタンで切り替え)
+        equip_view = "equip", -- 一覧の上の枠: "equip" = 装備 / "look" = 外見(ヘアコスなど)
+        collapsed = {} -- 畳んだ見出し(タグ / "タグ/小分類" → true)
+    }
+}, {
     key = "always_status",
     category = "char",
     data = {
@@ -932,6 +946,11 @@ g._nexus_addons_p_trans = {
         ja = "{ol}ebisukeさん作成{nl}チーム倉庫改造アドオンの保守改造版",
         etc = "{ol}Created by ebisuke{nl}Maintenance and modification version of the Team Storage Modification addon",
         kr = "{ol}ebisuke님 제작{nl}팀 창고 개조 애드온의 유지보수 및 개량 버전"
+    },
+    ["another_inventory"] = {
+        ja = "{ol}インベントリをカテゴリの見出し付きの一覧で表示します{nl}バッグを切り替えずに、スクロールだけで全部見られます",
+        etc = "{ol}Shows the inventory as a list with category headers{nl}See everything by scrolling, without switching bags",
+        kr = "{ol}인벤토리를 카테고리 제목이 붙은 목록으로 표시합니다{nl}가방을 바꾸지 않고 스크롤만으로 전부 볼 수 있습니다"
     },
     ["cc_helper"] = {
         ja = "{ol}各種装備をインベントリのボタンで倉庫から出し入れして着脱をします",

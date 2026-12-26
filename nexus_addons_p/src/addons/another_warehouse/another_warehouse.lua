@@ -1046,35 +1046,24 @@ function Another_warehouse_tab_change(awh, ctrl, search_text, index)
         index = 1
     end
     awh:SetUserValue("TAB_INDEX", index)
-    -- **タブは素のインベントリのフィルタと同じ文字ボタン。** 以前はインベントリのタブ絵
-    -- (inventory_main など)を使っていたが、分類がタグ方式になって絵と 1 対 1 に対応しなくなった。
-    -- 皮と文字色は素の inventory.lua の _INV_SET_FILTER_BUTTON_STYLE と同じ
-    -- (inv_bag_paper / inv_bag_paper_selected_Default、INV_FILTER_TEXT_NORMAL / SELECTED)。
+    -- **タブは旧来のインベントリのタブ絵。** 分類はタグ方式(素のフィルタと同じ)で、絵とは 1 対 1 に
+    -- 対応しないので、タグごとに近い絵を当てている(core の g.INV_TAG_ICONS。2026-12-25 の刷新直後は
+    -- 素のフィルタと同じ文字ボタンにしていたが、旧来の見た目に戻してほしいという要望で絵に戻した)。
     --
     -- お気に入りのタブは一番上(番号は g.AWH_FAVORITE_TAB)。タグのタブは 1 番から。
     -- 枠の高さ(560)は倉庫の窓に合わせた固定値なので、13 段(お気に入り + 12)が収まる送りにする。
     local tab_step = 43
     local tab_w = g.AWH_TAB_WIDTH
-    local fav_tab = awh:CreateOrGetControl("button", "tab_awh_favorite", 5, 0, tab_w, 40)
-    AUTO_CAST(fav_tab)
-    fav_tab:SetClickSound("inven_arrange")
-    fav_tab:SetText(index == g.AWH_FAVORITE_TAB and "{ol}{s20}{#FFD900}★" or "{ol}{s20}{#888888}★")
-    fav_tab:SetSkinName(index == g.AWH_FAVORITE_TAB and "inv_bag_paper_selected_Default" or "inv_bag_paper")
-    fav_tab:SetTextTooltip(g.lang == "Japanese" and "{ol}お気に入りだけ表示" or "{ol}Show favorites only")
+    -- 絵は 40x55 で送りは 43 なので、下の 12 ずつが次のタブの下に重なる(重なるのは絵の下の余白)。
+    -- 名前はツールチップで出す。部品の名前は文字のボタン(tab_*)と分ける(型の違う同名の部品を作らない)。
+    local x = 5 + math.floor((tab_w - g.INV_TAG_ICON_W) / 2)
+    local fav_tab = g.inv_tag_icon_tab(awh, "itab_awh_favorite", x, 0, "Favorite", index == g.AWH_FAVORITE_TAB,
+        g.lang == "Japanese" and "お気に入りだけ表示" or "Show favorites only")
     fav_tab:SetEventScript(ui.LBUTTONDOWN, "Another_warehouse_tab_change")
     fav_tab:SetEventScriptArgNumber(ui.LBUTTONDOWN, g.AWH_FAVORITE_TAB)
     for i, key in ipairs(Another_warehouse_tab_keys()) do
-        local tab = awh:CreateOrGetControl("button", "tab_" .. key, 5, i * tab_step, tab_w, 40)
-        AUTO_CAST(tab)
-        local selected = (i == index)
-        local label = Another_warehouse_tag_label(key)
-        tab:SetClickSound("inven_arrange")
-        tab:SetSkinName(selected and "inv_bag_paper_selected_Default" or "inv_bag_paper")
-        tab:EnableTextOmitByWidth(1)
-        tab:SetTextMaxWidth(tab_w - 4)
-        tab:SetTextAlign("center", "center")
-        tab:SetText("{s14}{b}" .. (selected and "{#FFF3DE}" or "{#322419}") .. label .. "{/}{/}")
-        tab:SetTextTooltip("{@st59}" .. label)
+        local tab = g.inv_tag_icon_tab(awh, "itab_" .. key, x, i * tab_step, key, i == index,
+            Another_warehouse_tag_label(key))
         tab:SetEventScript(ui.LBUTTONDOWN, "Another_warehouse_tab_change")
         tab:SetEventScriptArgNumber(ui.LBUTTONDOWN, i)
     end
