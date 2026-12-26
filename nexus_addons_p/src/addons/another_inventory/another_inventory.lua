@@ -41,6 +41,9 @@ g.AINV_ROOT = "ainv_root"
 g.AINV_JUMP = "ainv_jump"
 g.AINV_VIEW = "ainv_view"
 g.AINV_EQUIP = "ainv_equip"
+g.AINV_EQUIP_BG = "ainv_equip_bg"
+g.AINV_EQUIP_BG_SKIN = "test_frame_low" -- 装備の枠の下地(Another Warehouse のお気に入りの窓と同じ暗い茶色)
+g.AINV_EQUIP_SPLIT = 6 -- 装備の枠と一覧の間の隙間
 -- 装備の枠の並び。文字列は部位(素の部品の名前)、"|" は区切りの隙間。
 -- {box=...} は素の部品が入れ物(WEAPON_bg / SW_bg)の中にある武器で、入れ物ごと動かす。
 -- {set=n} は武器セットのボタン(右クリックで装備する武器をどちらのセットへ入れるか)。
@@ -394,18 +397,20 @@ function Another_inventory_view(inventory)
     root:EnableScrollBar(0)
     root:SetEventScript(ui.DROP, "Another_inventory_on_drop")
     local equip_h = Another_inventory_equip_panel(root, w)
-    local list_h = h - equip_h
-    local jump = root:CreateOrGetControl("groupbox", g.AINV_JUMP, 0, equip_h, g.AINV_JUMP_W, list_h)
+    -- 一覧は装備の枠の下に隙間を空けて置く(装備の枠は下地の色を変えて、一覧と分けて見せる)
+    local top_h = equip_h > 0 and (equip_h + g.AINV_EQUIP_SPLIT) or 0
+    local list_h = h - top_h
+    local jump = root:CreateOrGetControl("groupbox", g.AINV_JUMP, 0, top_h, g.AINV_JUMP_W, list_h)
     AUTO_CAST(jump)
-    jump:SetOffset(0, equip_h)
+    jump:SetOffset(0, top_h)
     jump:Resize(g.AINV_JUMP_W, list_h)
     jump:SetSkinName("None")
     jump:EnableScrollBar(1)
     jump:SetScrollBarSkinName("tos_renewal_vscroll")
-    local view = root:CreateOrGetControl("groupbox", g.AINV_VIEW, g.AINV_JUMP_W + 2, equip_h,
+    local view = root:CreateOrGetControl("groupbox", g.AINV_VIEW, g.AINV_JUMP_W + 2, top_h,
         w - g.AINV_JUMP_W - 2, list_h)
     AUTO_CAST(view)
-    view:SetOffset(g.AINV_JUMP_W + 2, equip_h)
+    view:SetOffset(g.AINV_JUMP_W + 2, top_h)
     view:Resize(w - g.AINV_JUMP_W - 2, list_h)
     view:SetSkinName("None")
     view:EnableHitTest(1)
@@ -422,9 +427,18 @@ end
 function Another_inventory_equip_panel(root, w)
     local s, gap = g.AINV_EQUIP_SLOT, g.AINV_EQUIP_GAP
     local h = gap + 2 * (s + gap) + gap
+    -- 装備の枠の下地。一覧(茶色)より暗い色にして分ける。素の部品より先に作って下に敷く
+    -- (バッグ表示へ戻すと素の部品だけ外すので、作り直したときも素の部品が上に来る)
+    local bg = root:CreateOrGetControl("groupbox", g.AINV_EQUIP_BG, 0, 0, w, h)
+    AUTO_CAST(bg)
+    bg:Resize(w, h)
+    bg:SetSkinName(g.AINV_EQUIP_BG_SKIN)
+    bg:EnableHitTest(0)
+    bg:EnableScrollBar(0)
     local panel = root:CreateOrGetControlSet("common_itemslotSet", g.AINV_EQUIP, 0, 0)
     if not panel then
         g.vlog("{#FF6347}another_inventory: 素の common_itemslotSet が作れないので装備の枠は出さない{/}")
+        DESTROY_CHILD_BYNAME(root, g.AINV_EQUIP_BG)
         return 0
     end
     AUTO_CAST(panel)
