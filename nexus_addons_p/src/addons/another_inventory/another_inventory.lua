@@ -18,7 +18,8 @@
 --   * 一覧の中での並べ替え(枠どうしのドラッグ)はしない。素の INVENTORY_ON_DROP は
 --     「素のバッグの枠でない所から来た品物」を装備欄からのドラッグとみなして item.UnEquip を呼ぶので、
 --     一覧の枠から一覧へ落としたものは自前の受け口(Another_inventory_on_drop)で止める。
---   * 素の検索(SEARCH_CAP)に合わない品物は、一覧では薄くせずに出さない。
+--   * 素の検索(SEARCH_CAP)とフィルタ(INV_QUICK_FILTER / INV_FILTER_DETAIL)に合わない品物は、
+--     一覧では薄くせずに出さない(判定は素と同じ条件。Another_inventory_match)。
 --   * アーキオロジーの「遺物」は、展示スロット(1 / 2 / 3 / その他)ごとの小見出しに分け、
 --     等級 → 効果 → 数値の順に並べる(2026-12-25 の刷新で Archeology Helper から外した機能。
 --     バッグ表示では枠と位置がずれるので出せなかったが、一覧は品物を 1 つずつ置くのでずれない)。
@@ -503,11 +504,6 @@ function Another_inventory_equip_panel(root, w)
     if not g.AINV_EQUIP_VIEWS[current] then
         current = "equip"
     end
-    if not g.another_inventory_weapon_set then
-        -- 最初は今手に持っているセット(素の状態の窓と同じ読み方: 1 = サブ側)
-        local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine() or 0
-        g.another_inventory_weapon_set = line == 1 and 2 or 1
-    end
     local keep = {}
     local placed, hidden = 0, 0
     local x0 = g.AINV_EQUIP_TAB_W + 4
@@ -548,7 +544,7 @@ function Another_inventory_equip_panel(root, w)
     local sig = current .. placed
     if g.another_inventory_equip_logged ~= sig and
         g.vlog("another_inventory: 装備の枠(%s) %d 部位を並べた(隠した部品 %d 高さ %d 武器セット %d)", current, placed,
-            hidden, h, g.another_inventory_weapon_set) then
+            hidden, h, Another_inventory_weapon_set_current()) then
         g.another_inventory_equip_logged = sig
     end
     return h
@@ -674,7 +670,7 @@ function Another_inventory_weapon_set_button(box, set, x, y, w, h)
     btn:SetOffset(x, y)
     btn:Resize(w, h)
     btn:SetSkinName("test_pvp_btn")
-    local selected = g.another_inventory_weapon_set == set
+    local selected = Another_inventory_weapon_set_current() == set
     btn:SetText(string.format("{ol}{s16}%s%d{/}{/}", selected and "{#FFD800}" or "{#AAAAAA}", set))
     btn:SetColorTone(selected and "FFFFFFFF" or "FF888888")
     btn:SetTextTooltip(g.lang == "Japanese" and
@@ -686,7 +682,7 @@ function Another_inventory_weapon_set_button(box, set, x, y, w, h)
 end
 
 function Another_inventory_weapon_set_click(frame, ctrl, str, set)
-    g.another_inventory_weapon_set = set
+    g.another_inventory_weapon_set_chosen = set
     g.vlog("another_inventory: 右クリックで装備する武器のセットを %d にした", set)
     local box = ctrl:GetParent()
     if box then
@@ -699,6 +695,29 @@ function Another_inventory_weapon_set_click(frame, ctrl, str, set)
     end
 end
 
+-- 武器セットのボタンで選んでいるセット。押していなければ今手に持っているセット
+-- (素の状態の窓と同じ読み方: GetActiveWeaponLine が 1 ならサブ側 = 2)。
+-- 押した選択はインベントリを開き直すまで(Another_inventory_INVENTORY_OPEN で消す)。
+-- 一度決めた番号を持ち続けると、ゲームの機能で持ち替えた後も古いセットへ装備してしまう
+function Another_inventory_weapon_set_current()
+    if g.another_inventory_weapon_set_chosen then
+        return g.another_inventory_weapon_set_chosen
+    end
+    local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine() or 0
+    return line == 1 and 2 or 1
+end
+
+-- 武器セットのボタンを描き直す(持ち替えたとき、押していなければ表示も持っている側へ移す)
+function Another_inventory_weapon_set_repaint(inventory)
+    for _, n in ipairs({1, 2}) do
+        local btn = GET_CHILD_RECURSIVELY(inventory, "ainv_wset_" .. n)
+        local box = btn and btn:GetParent()
+        if box then
+            Another_inventory_weapon_set_button(box, n, btn:GetX(), btn:GetY(), btn:GetWidth(), btn:GetHeight())
+        end
+    end
+end
+
 -- 右クリックでの装備(素の ITEM_EQUIP_MSG。装備先を決めずに呼ばれる)のうち、一覧を出している間の武器だけ、
 -- 選んだ武器セットの部位を渡す。部位は素のドラッグ(STATUS_SLOT_DROP)と同じく枠の名前(RH / RH_SUB …)。
 -- それ以外はそのまま素へ渡す
@@ -706,7 +725,8 @@ function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click,
     if slot_name == nil and from_right_click and inv_item then
         local spot = Another_inventory_weapon_spot(inv_item)
         if spot then
-            g.vlog("another_inventory: 右クリックの武器を武器セット %d(%s)へ装備する", g.another_inventory_weapon_set, spot)
+            g.vlog("another_inventory: 右クリックの武器を武器セット %d(%s)へ装備する", g.another_inventory_weapon_set_chosen,
+                spot)
             slot_name = spot
         end
     end
@@ -714,12 +734,14 @@ function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click,
 end
 
 function Another_inventory_weapon_spot(inv_item)
-    if not Another_inventory_active() or not g.another_inventory_weapon_set or not Another_inventory_view_visible() then
+    -- ボタンを押していない間は素に任せる(素は部位を渡さず、手に持っている側へ入れる)
+    if not Another_inventory_active() or not g.another_inventory_weapon_set_chosen or
+        not Another_inventory_view_visible() then
         return nil
     end
     local obj = GetIES(inv_item:GetObject())
     local default = TryGetProp(obj, "DefaultEqpSlot", "None")
-    local sub = g.another_inventory_weapon_set == 2
+    local sub = g.another_inventory_weapon_set_chosen == 2
     if default == "RH" or default == "RH LH" then
         return sub and "RH_SUB" or "RH"
     elseif default == "LH" then
@@ -737,6 +759,8 @@ function Another_inventory_equip_spot(parent, spot, x, y, keep)
     keep[spot] = true
     Another_inventory_equip_place(slot, x, y, g.AINV_EQUIP_SLOT, g.AINV_EQUIP_SLOT)
     slot:ShowWindow(1)
+    -- 落とし先は自前の受け口へ(Another_inventory_equip_drop)
+    slot:SetEventScript(ui.DROP, "Another_inventory_equip_drop")
     local bg = parent:GetChild(spot .. "_bg")
     if bg then
         keep[spot .. "_bg"] = true
@@ -761,6 +785,19 @@ function Another_inventory_equip_redraw(inventory)
     if not ok then
         g.vlog("{#FF6347}another_inventory: 素の STATUS_EQUIP_SLOT_SET で失敗 %s{/}", tostring(err))
     end
+    Another_inventory_weapon_set_repaint(inventory)
+end
+
+-- 装備の枠への落とし先。素の STATUS_SLOT_DROP は「inventory の窓から来たもの」を
+-- session.GetInvItem(<持ち上げた品物の ext>) として装備する。素の装備の部品を inventory の中に置いたので、
+-- 装備の枠から持ち上げたもの(ext は部位の番号)も inventory から来たことになり、その番号の位置にある
+-- 関係ない品物を装備しにいってしまう。装備の枠から来たものは何もしない(素の装備欄でも部位どうしの移動はない)
+function Another_inventory_equip_drop(frame, ctrl, str, num)
+    if Another_inventory_from_equip(ui.GetLiftIcon()) then
+        g.vlog("another_inventory: 装備の枠どうしのドラッグは何もしない")
+        return
+    end
+    return STATUS_SLOT_DROP(frame, ctrl, str, num)
 end
 
 -- 持ち上げた品物が一覧の上の装備の枠から来たか
@@ -1000,6 +1037,57 @@ function Another_inventory_search_cap(inventory)
     return string.lower(cap)
 end
 
+-- 素のフィルタ(インベントリ下の「フィルター」。未設定は All)
+function Another_inventory_filter(inventory)
+    local filter = inventory:GetUserValue("INV_QUICK_FILTER")
+    if filter == nil or filter == "" or filter == "None" then
+        filter = "All"
+    end
+    local detail = inventory:GetUserValue("INV_FILTER_DETAIL")
+    if detail == nil or detail == "" then
+        detail = "None"
+    end
+    return filter, detail
+end
+
+-- 素のフィルタと検索に合うか。素の判定(inventory.lua の _INV_FILTER_PASS / _INV_SEARCH_MATCH)は
+-- local で外から呼べないので、同じ条件をここに持つ。一覧は合わない品物を出さないので、
+-- 条件が素より狭いと、バッグ表示では見える品物が一覧から消える
+function Another_inventory_match(item_cls, tag, detail, cap, filter, filter_detail)
+    if filter ~= "All" then
+        if tag ~= filter or (filter_detail ~= "None" and filter_detail ~= "All" and detail ~= filter_detail) then
+            return false
+        end
+    end
+    if cap == "" then
+        return true
+    end
+    -- 名前(レジェンドの接頭があれば前に付ける)
+    local name = Another_inventory_item_name(item_cls)
+    local prefix = TryGetProp(item_cls, "LegendPrefix")
+    if prefix ~= nil and prefix ~= "None" then
+        local prefix_cls = GetClass("LegendSetItem", prefix)
+        if prefix_cls ~= nil then
+            name = Another_inventory_item_name(prefix_cls) .. " " .. name
+        end
+    end
+    if string.find(name, cap, 1, true) then
+        return true
+    end
+    -- イヤリングは付いている職業の名前でも当てる
+    if TryGetProp(item_cls, "GroupName", "None") == "Earring" and shared_item_earring and
+        shared_item_earring.get_max_special_option_count then
+        for i = 1, shared_item_earring.get_max_special_option_count(TryGetProp(item_cls, "UseLv", 1)) do
+            local job = TryGetProp(item_cls, "EarringSpecialOption_" .. i, "None")
+            local job_cls = job ~= "None" and GetClass("Job", job) or nil
+            if job_cls ~= nil and string.find(Another_inventory_item_name(job_cls), cap, 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
 function Another_inventory_item_name(item_cls)
     local name = item_cls.Name
     if dictionary and dictionary.ReplaceDicIDInCompStr then
@@ -1058,6 +1146,7 @@ function Another_inventory_build(view, to_top)
     Another_inventory_vanilla_bags(inventory, false, true)
     view:RemoveAllChild()
     local cap = Another_inventory_search_cap(inventory)
+    local filter, filter_detail = Another_inventory_filter(inventory)
     local collapsed = g.settings.another_inventory.collapsed
     if type(collapsed) ~= "table" then
         collapsed = {}
@@ -1073,6 +1162,7 @@ function Another_inventory_build(view, to_top)
             local obj = inv_item:GetObject()
             local item_cls = obj and GetIES(obj)
             local tag, detail = Another_inventory_classify(item_cls)
+            local vanilla_detail = detail
             local relic_slot = (tag == "Archeology" and detail == g.AINV_RELIC_DETAIL) and
                                    Another_inventory_relic_slot(item_cls) or nil
             if relic_slot then
@@ -1082,7 +1172,7 @@ function Another_inventory_build(view, to_top)
             if tag then
                 total = total + 1
                 local name = Another_inventory_item_name(item_cls)
-                if cap == "" or string.find(name, cap, 1, true) then
+                if Another_inventory_match(item_cls, tag, vanilla_detail, cap, filter, filter_detail) then
                     shown = shown + 1
                     local group = groups[tag]
                     if not group then
@@ -1191,11 +1281,11 @@ function Another_inventory_build(view, to_top)
     view:InvalidateScrollBar()
     -- 判断材料: 一覧が空や欠けに見えるとき、分類で落ちたのか、検索で絞られたのかを分けるため。
     -- 品物が動くたびに走るので、件数が変わったときだけ出す
-    local log_key = string.format("%d/%d/%s/%d/%d", total, shown, cap, slotsets, relics)
+    local log_key = string.format("%d/%d/%s/%s/%s/%d/%d", total, shown, cap, filter, filter_detail, slotsets, relics)
     if g.another_inventory_last_log ~= log_key then
         g.another_inventory_last_log = log_key
-        g.vlog("another_inventory: 一覧 全 %d 件 表示 %d 件 検索=%q 枠の組 %d 高さ %d 遺物 %d(展示スロットで分けた)",
-            total, shown, cap, slotsets, y, relics)
+        g.vlog("another_inventory: 一覧 全 %d 件 表示 %d 件 検索=%q フィルタ=%s/%s 枠の組 %d 高さ %d 遺物 %d(展示スロットで分けた)",
+            total, shown, cap, filter, filter_detail, slotsets, y, relics)
     end
 end
 
@@ -1276,6 +1366,7 @@ function Another_inventory_INVENTORY_OPEN()
         return
     end
     Another_inventory_update_button()
+    g.another_inventory_weapon_set_chosen = nil
     if g.settings.another_inventory.list_mode == 1 then
         Another_inventory_show(true)
     end
