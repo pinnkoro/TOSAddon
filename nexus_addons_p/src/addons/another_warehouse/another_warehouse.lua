@@ -2364,7 +2364,9 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
     item_check:SetTextTooltip(g.lang == "Japanese" and
                                   "{ol}チェックをすると、自動搬出入有効化 各キャラクター毎に設定" or
                                   "{ol}If checked, activate item auto-deposit/withdrawal{nl}configured per character")
-    local help = setting:CreateOrGetControl('button', "awh_help", width - 45, 65, 25, 25)
+    -- 幅はインベントリの左端に合わせて縮むので、金額設定の見出しの右には置かない（狭いと重なる）。
+    -- タイトル帯の左端なら、どの幅でも中央寄せのタイトル・右端の × とぶつからない
+    local help = setting:CreateOrGetControl('button', "awh_help", 15, 15, 25, 25)
     AUTO_CAST(help)
     help:SetText("{img question_mark 15 15}")
     help:SetTextTooltip("HELP")
