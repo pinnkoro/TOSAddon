@@ -740,11 +740,20 @@ function Another_inventory_weapon_spot(inv_item)
         return nil
     end
     local obj = GetIES(inv_item:GetObject())
+    -- DefaultEqpSlot は「本来の手 + 持てるもう一方の手」の並び(item_Equip.ies を数えた 2026-12-26 時点):
+    --   "RH" … 両手武器・槍・杖など / "RH LH" … 片手剣(左手にも持てる)
+    --   "LH" … 盾・トリンケット / "LH RH" … ダガー・ピストル・アーティファクト(右手にも持てる)
+    -- **先頭の手で決める。** 以前は "LH RH" を拾っておらず、ダガーは部位を渡さずに素へ回っていた
+    -- (素は手に持っている側のセットへ入れるので、選んだセットと違う側へ行き、
+    -- 「主装備を先に着用する必要があります」で弾かれていた)。
     local default = TryGetProp(obj, "DefaultEqpSlot", "None")
+    local hand = type(default) == "string" and string.match(default, "^(%u%u)") or nil
     local sub = g.another_inventory_weapon_set_chosen == 2
-    if default == "RH" or default == "RH LH" then
+    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s -> %s (セット %d)", tostring(default),
+        tostring(hand), g.another_inventory_weapon_set_chosen)
+    if hand == "RH" then
         return sub and "RH_SUB" or "RH"
-    elseif default == "LH" then
+    elseif hand == "LH" then
         return sub and "LH_SUB" or "LH"
     end
     return nil
@@ -1163,6 +1172,10 @@ function Another_inventory_build(view, to_top)
             local item_cls = obj and GetIES(obj)
             local tag, detail = Another_inventory_classify(item_cls)
             local vanilla_detail = detail
+            -- 「消費 > その他」から以前の「プレミアム」を分ける(Another Warehouse と同じ分け方)
+            if type(Another_warehouse_premium_detail) == "function" then
+                detail = Another_warehouse_premium_detail(item_cls, tag, detail)
+            end
             local relic_slot = (tag == "Archeology" and detail == g.AINV_RELIC_DETAIL) and
                                    Another_inventory_relic_slot(item_cls) or nil
             if relic_slot then
