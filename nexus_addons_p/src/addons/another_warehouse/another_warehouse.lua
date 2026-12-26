@@ -2342,7 +2342,8 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
     AUTO_CAST(title_gb)
     local title_text = title_gb:CreateOrGetControl("richtext", "title_text", 0, 0, ui.CENTER_HORZ, ui.TOP, 0, 15, 0, 0)
     AUTO_CAST(title_text)
-    title_text:SetText('{ol}{s26}Another Warehouse Setting')
+    -- 幅が狭いと s26 のタイトル（約 405px）が右端の ? と × にかかるので一段小さくする
+    title_text:SetText(width < 640 and '{ol}{s22}Another Warehouse Setting' or '{ol}{s26}Another Warehouse Setting')
     local close = setting:CreateOrGetControl("button", "close", 0, 0, 25, 25)
     AUTO_CAST(close)
     close:SetImage("testclose_button")
@@ -2364,11 +2365,11 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
     item_check:SetTextTooltip(g.lang == "Japanese" and
                                   "{ol}チェックをすると、自動搬出入有効化 各キャラクター毎に設定" or
                                   "{ol}If checked, activate item auto-deposit/withdrawal{nl}configured per character")
-    -- 幅はインベントリの左端に合わせて縮むので、金額設定の見出しの右には置かない（狭いと重なる）。
-    -- タイトル帯の左端なら、どの幅でも中央寄せのタイトル・右端の × とぶつからない
-    local help = setting:CreateOrGetControl('button', "awh_help", 15, 15, 25, 25)
+    -- 素の倉庫・インベントリと揃えて × の左隣に丸い「?」を置く（絵は素の inventory.xml の question と同じ）。
+    -- 金額設定の見出しの右に置くと、幅がインベントリに合わせて縮んだときに重なる
+    local help = setting:CreateOrGetControl('button', "awh_help", width - 95, 13, 30, 30)
     AUTO_CAST(help)
-    help:SetText("{img question_mark 15 15}")
+    help:SetImage("bgld1_control_question")
     help:SetTextTooltip("HELP")
     help:SetEventScript(ui.LBUTTONUP, "Another_warehouse_setting_help")
     local amount_x = math.min(400, width - 180)
