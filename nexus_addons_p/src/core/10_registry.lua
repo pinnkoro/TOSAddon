@@ -92,9 +92,9 @@ g._nexus_addons_p = {{
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 のゲームのアップデートで一覧が空になっていたのを直しました。タブはインベントリのフィルタと同じ分け方になり、入出金のボタンが枠からはみ出さないようにしました",
-    updated_note_en = "Fixed the list being empty after the 2026-12-25 game update. Tabs now follow the inventory filters, and the deposit/withdraw buttons fit inside their box",
+    updated = g.VER_NEXT,
+    updated_note_jp = "一覧の右端の列がスクロールバーの下に隠れていたのを直しました",
+    updated_note_en = "Fixed the rightmost column of the list being hidden under the scrollbar",
     data = {
         use = 0,
         name = "Another Warehouse",
