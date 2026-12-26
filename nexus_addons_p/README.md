@@ -38,7 +38,7 @@ norisan さんの [Nexus Addons](https://github.com/ajinorisan/TOSAddon-public) 
 * システムメニュー側から開いたメニューには、末尾に **「Addons Menu の設定」** が並びます
   （こちらは右クリックが「メニューを開く」に使われているため、項目として用意しています）。
 
-  ![アイコン列右端のシステムメニューボタン（≡）を右クリックして上に開いたメニュー。☆で選んだアドオンの設定画面が縦に並び、末尾に歯車の「Addons Menu の設定」が来る](images/02-sysmenu-right-click.png)
+  ![画面右下の HUD のアイコン列右端のシステムメニューボタンを右クリックして開いた、ゲームの新しいメニューと同じ形の「Addons Menu」の一覧。見出しの下に Nexus Addons P・Mini Addons・Muteki・Guild Storage List・Icor Planner・Party Damage Log・Party Keeper（☆で選んだアドオンの設定画面）が縦に並び、末尾に歯車の「Addons Menu の設定」が来る。ボタンには「システムメニュー (ESC) / 右クリック: Addons Menu」の 1 行のツールチップが出ている](images/02-sysmenu-right-click.png)
 
 * 右上のフローティングボタンは、下記の設定で**消してシステムメニューの右クリックだけにする**
   こともできます。
