@@ -178,6 +178,9 @@ function another_inventory_on_init()
     g.setup_hook_and_event(g.addon, "INVENTORY_OPEN", "Another_inventory_INVENTORY_OPEN", true)
     g.setup_hook(Another_inventory_ITEM_EQUIP_MSG, "ITEM_EQUIP_MSG")
     g.setup_hook_and_event(g.addon, "INV_FIXED_FIT_ALL", "Another_inventory_INV_FIXED_FIT_ALL", true)
+    -- 素がバッグを選び直すと(検索で当たったバッグへ移る など)、タブがそのバッグの枠をまた出す。
+    -- 一覧は窓を縮めたぶん素の枠より短いので、出た枠の下の端が一覧と下の段の間から覗く
+    g.setup_hook_and_event(g.addon, "INV_FIXED_ON_TAB_CHANGED", "Another_inventory_INV_FIXED_ON_TAB_CHANGED", true)
     if g.settings.another_inventory.list_mode == 1 and inventory:IsVisible() == 1 then
         Another_inventory_show(true)
     end
@@ -1439,6 +1442,33 @@ function Another_inventory_INV_FIXED_NAMED_TAB_SELECT()
         return
     end
     Another_inventory_show(false)
+end
+
+function Another_inventory_INV_FIXED_ON_TAB_CHANGED(frame)
+    if not Another_inventory_active() or g.settings.another_inventory.list_mode ~= 1 or
+        not Another_inventory_view_visible() then
+        return
+    end
+    local inventory = ui.GetFrame("inventory")
+    local group = inventory and inventory:GetChild("inventoryGbox")
+    if not group then
+        return
+    end
+    local shown = {}
+    local count = tonumber(INV_TAB_COUNT) or 10
+    for t = 0, count do
+        local key = t < count and tostring(t) or "over"
+        local gbox = group:GetChild("invFixedGbox_" .. key)
+        if gbox and gbox:IsVisible() == 1 then
+            shown[#shown + 1] = key
+        end
+    end
+    if #shown == 0 then
+        return
+    end
+    Another_inventory_vanilla_bags(inventory, false, true)
+    g.vlog("another_inventory: 一覧を出している間に素がバッグを選び直したので、出てきた枠を隠し直した (%s)",
+        table.concat(shown, ","))
 end
 
 function Another_inventory_INVENTORY_OPEN()

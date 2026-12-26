@@ -1667,21 +1667,34 @@ local function addons_menu_sysmenu_open_context(btn)
     ui.CloseAllContextMenu()
     local context = ui.CreateContextMenu(SYSMENU_CTX_NAME, "{s26} {/}", 0, 0, SYSMENU_CTX_MIN_W, 100)
     context:SetSkinName("blackbox_op_50")
+    local labels = {}
+    for i, entry in ipairs(items) do
+        labels[i] = addons_menu_ctx_label(entry.data)
+        ui.AddContextMenuItem(context, labels[i], string.format("addons_menu_ctx_click(%q)", entry.data.func))
+    end
     -- 行の幅を測る。素は隠してある hudLabel_* の幅を使っているが、こちらには無いので
-    -- 一時的な richtext に同じ文字列を入れて測り、測り終えたら外す
+    -- richtext に同じ文字列を入れて測る。
+    -- 行を全部足してから作り、外さずに隠す(素が見出し・区切り線を行の後ろに足すのと同じ並び)。
+    --
+    -- **メニューの中に足す部品は必ず EnableHitTest(0) にすること。** 当たり判定のある部品が
+    -- 行の上にあると、開いた後にカーソルを上下に動かしただけでクライアントが落ちる(実機で再現。
+    -- 利用者からの「開くと落ちる」もこれ)。コンテキストメニューはカーソルの下の子を行として
+    -- 扱うとみられる。素も足す部品はすべて当たり判定を切っている
+    -- (HUD_MENU_DRAW_POPUP_PART の EnableHitTest(0)、見出しは hittest="false" の hudTitle_* を写す)
     local measure = context:CreateOrGetControl("richtext", "addons_menu_measure", 0, 0, 1, 1)
     AUTO_CAST(measure)
+    measure:EnableHitTest(0)
     local content_w = 0
-    for _, entry in ipairs(items) do
-        local label = addons_menu_ctx_label(entry.data)
-        ui.AddContextMenuItem(context, label, string.format("addons_menu_ctx_click(%q)", entry.data.func))
+    for _, label in ipairs(labels) do
         measure:SetText(label)
         content_w = math.max(content_w, measure:GetWidth())
     end
-    context:RemoveChild("addons_menu_measure")
+    measure:SetText("")
+    measure:ShowWindow(0)
     -- 見出し。HUD_MENU_LAYOUT_POPUP は categoryTitle が既にあればそれを真ん中へ置く
     local title = context:CreateOrGetControl("richtext", "categoryTitle", 0, 0, 1, 1)
     AUTO_CAST(title)
+    title:EnableHitTest(0)
     title:SetText("{img sysmenu_sys 22 26}  {#EEE5D1}{b}{s18}Addons Menu{/}{/}{/}")
     local width = math.max(SYSMENU_CTX_MIN_W, title:GetWidth() + 24, content_w + 35)
     context:Resize(width, context:GetHeight())
