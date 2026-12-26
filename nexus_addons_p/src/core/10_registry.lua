@@ -92,7 +92,7 @@ g._nexus_addons_p = {{
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
-    updated = g.VER_NEXT,
+    updated = "2.30.0",
     updated_note_jp = "消費のその他から、以前のプレミアムの品物を「プレミアム」の小見出しへ分けました。出入庫の設定画面がインベントリに重ならないよう、幅をインベントリの左端までに収めました",
     updated_note_en = "Former premium items are now split from Consume > Other into a Premium group. The item transfer settings window now fits left of the inventory",
     data = {
@@ -106,7 +106,7 @@ g._nexus_addons_p = {{
     key = "another_inventory",
     category = "storage",
     since = "2.29.0",
-    updated = g.VER_NEXT,
+    updated = "2.30.0",
     updated_note_jp = "武器セットを選んでダガーなどを右クリックで装備すると弾かれていたのを直しました。消費のその他から、以前のプレミアムの品物を分けました。装備の枠の 1 段目にヘアコスチューム 3 つを足しました",
     updated_note_en = "Fixed right-click equipping daggers and similar into the chosen weapon set being rejected. Former premium items are now split from Consume > Other",
     data = {
