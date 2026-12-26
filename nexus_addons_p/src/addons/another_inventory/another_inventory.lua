@@ -20,9 +20,17 @@
 --     一覧の枠から一覧へ落としたものは自前の受け口(Another_inventory_on_drop)で止める。
 --   * 素の検索(SEARCH_CAP)に合わない品物は、一覧では薄くせずに出さない。
 
--- 一覧の窓の部品の名前(inventory の子)
+-- 一覧の窓の部品の名前。ボタンは inventory の子、一覧は inventoryGbox の子
+--   ainv_root(素のバッグの枠と同じ位置・大きさ)
+--     ├ ainv_jump(左の列。カテゴリへ飛ぶボタン)
+--     └ ainv_view(右。スクロールする一覧)
 g.AINV_BTN = "ainv_toggle_btn"
+g.AINV_ROOT = "ainv_root"
+g.AINV_JUMP = "ainv_jump"
 g.AINV_VIEW = "ainv_view"
+g.AINV_JUMP_W = 76 -- 左の列の幅
+g.AINV_JUMP_BTN_H = 34
+g.AINV_SCROLL_W = 22 -- 一覧の右のスクロールバーのぶん
 -- 見出しの高さ・字下げ
 g.AINV_HEADER_H = 30
 g.AINV_SUB_HEADER_H = 26
@@ -72,8 +80,9 @@ function another_inventory_on_teardown()
     DESTROY_CHILD_BYNAME(inventory, g.AINV_BTN)
     local group = inventory:GetChild("inventoryGbox")
     if group then
-        DESTROY_CHILD_BYNAME(group, g.AINV_VIEW)
+        DESTROY_CHILD_BYNAME(group, g.AINV_ROOT)
     end
+    Another_inventory_vanilla_bags(inventory, true)
     g.inventory_toolbar_layout()
     g.vlog("another_inventory: OFF にしたので一覧とボタンを外した")
 end
@@ -122,10 +131,11 @@ function Another_inventory_show(on)
         return
     end
     if not on then
-        local view = group:GetChild(g.AINV_VIEW)
-        if view then
-            view:ShowWindow(0)
+        local root = group:GetChild(g.AINV_ROOT)
+        if root then
+            root:ShowWindow(0)
         end
+        Another_inventory_vanilla_bags(inventory, true)
         g.vlog("another_inventory: バッグ表示に戻した")
         return
     end
@@ -133,11 +143,40 @@ function Another_inventory_show(on)
     if not view then
         return
     end
-    view:ShowWindow(1)
+    Another_inventory_vanilla_bags(inventory, false)
+    group:GetChild(g.AINV_ROOT):ShowWindow(1)
     Another_inventory_build(view, true)
 end
 
--- 一覧の groupbox。素のバッグの枠(invFixedGboxTpl)と同じ位置・大きさで、素の枠の上に重ねる
+-- 素のバッグの枠(invFixedGbox_0〜N-1 と、あふれの invFixedGbox_over)を隠す / 戻す。
+-- 一覧を重ねるだけだと、素の枠が透けて重なって見える(実機で確認)。
+-- 戻すときは**今選んでいるバッグの枠だけ**を出す(素のタブは選んだバッグの枠だけを出している)
+function Another_inventory_vanilla_bags(inventory, show, quiet)
+    local group = inventory:GetChild("inventoryGbox")
+    local tab = GET_CHILD_RECURSIVELY(inventory, "inventype_Tab")
+    if not group or not tab then
+        return
+    end
+    AUTO_CAST(tab)
+    local count = tonumber(INV_TAB_COUNT) or 10
+    local selected = tab:GetSelectItemIndex()
+    local touched = 0
+    for t = 0, count do
+        local key = t < count and tostring(t) or "over"
+        local gbox = group:GetChild("invFixedGbox_" .. key)
+        if gbox then
+            gbox:ShowWindow((show and t == selected) and 1 or 0)
+            touched = touched + 1
+        end
+    end
+    if quiet then
+        return
+    end
+    g.vlog("another_inventory: 素のバッグの枠を%s (%d 個 / 選択中 %d)", show and "戻した" or "隠した", touched, selected)
+end
+
+-- 一覧の入れ物を作り、スクロールする一覧(ainv_view)を返す。
+-- 入れ物は素のバッグの枠(invFixedGboxTpl)と同じ位置・大きさ
 function Another_inventory_view(inventory)
     local group = inventory:GetChild("inventoryGbox")
     local tpl = group and GET_CHILD_RECURSIVELY(group, "invFixedGboxTpl")
@@ -145,12 +184,25 @@ function Another_inventory_view(inventory)
         g.vlog("{#FF6347}another_inventory: 素の invFixedGboxTpl が無いので一覧を出せない(インベントリの作りが変わった?){/}")
         return nil
     end
-    local view = group:CreateOrGetControl("groupbox", g.AINV_VIEW, tpl:GetX(), tpl:GetY(), tpl:GetWidth(),
-        tpl:GetHeight())
+    local w, h = tpl:GetWidth(), tpl:GetHeight()
+    local root = group:CreateOrGetControl("groupbox", g.AINV_ROOT, tpl:GetX(), tpl:GetY(), w, h)
+    AUTO_CAST(root)
+    root:SetOffset(tpl:GetX(), tpl:GetY())
+    root:Resize(w, h)
+    root:SetSkinName("None")
+    root:EnableHitTest(1)
+    root:EnableScrollBar(0)
+    root:SetEventScript(ui.DROP, "Another_inventory_on_drop")
+    local jump = root:CreateOrGetControl("groupbox", g.AINV_JUMP, 0, 0, g.AINV_JUMP_W, h)
+    AUTO_CAST(jump)
+    jump:SetSkinName("None")
+    jump:EnableScrollBar(1)
+    jump:SetScrollBarSkinName("tos_renewal_vscroll")
+    local view = root:CreateOrGetControl("groupbox", g.AINV_VIEW, g.AINV_JUMP_W + 2, 0, w - g.AINV_JUMP_W - 2, h)
     AUTO_CAST(view)
-    view:SetOffset(tpl:GetX(), tpl:GetY())
-    view:Resize(tpl:GetWidth(), tpl:GetHeight())
-    view:SetSkinName("bgld_material_inset")
+    view:SetOffset(g.AINV_JUMP_W + 2, 0)
+    view:Resize(w - g.AINV_JUMP_W - 2, h)
+    view:SetSkinName("None")
     view:EnableHitTest(1)
     view:EnableScrollBar(1)
     view:SetScrollBarSkinName("tos_renewal_vscroll")
@@ -164,12 +216,70 @@ function Another_inventory_view_visible()
         return nil
     end
     local group = inventory:GetChild("inventoryGbox")
-    local view = group and group:GetChild(g.AINV_VIEW)
-    if view and view:IsVisible() == 1 then
-        AUTO_CAST(view)
-        return view
+    local root = group and group:GetChild(g.AINV_ROOT)
+    if root and root:IsVisible() == 1 then
+        local view = root:GetChild(g.AINV_VIEW)
+        if view then
+            AUTO_CAST(view)
+            return view
+        end
     end
     return nil
+end
+
+-- 左の列のボタン。押すと、そのカテゴリの見出しが一覧の一番上へ来るようにスクロールする
+-- (AWH の左のタブと違い、絞り込まずに飛ぶだけ。一覧はスクロールで全部見られるのが目的なので)
+function Another_inventory_build_jump(view, tags, header_y)
+    local root = view:GetParent()
+    local jump = root and root:GetChild(g.AINV_JUMP)
+    if not jump then
+        return
+    end
+    AUTO_CAST(jump)
+    jump:RemoveAllChild()
+    local w = g.AINV_JUMP_W - 4
+    for i, entry in ipairs(tags) do
+        local btn = jump:CreateOrGetControl("button", "ainv_jump_" .. entry.tag, 2, (i - 1) * (g.AINV_JUMP_BTN_H + 3),
+            w, g.AINV_JUMP_BTN_H)
+        AUTO_CAST(btn)
+        local selected = g.another_inventory_jumped == entry.tag
+        -- 皮と文字色は Another Warehouse の左のタブと同じ(素の _INV_SET_FILTER_BUTTON_STYLE に合わせたもの)
+        btn:SetSkinName(selected and "inv_bag_paper_selected_Default" or "inv_bag_paper")
+        btn:SetClickSound("inven_arrange")
+        btn:EnableTextOmitByWidth(1)
+        btn:SetTextMaxWidth(w - 4)
+        btn:SetTextAlign("center", "center")
+        btn:SetText("{s14}{b}" .. (selected and "{#FFF3DE}" or "{#322419}") .. entry.label .. "{/}{/}")
+        btn:SetTextTooltip(string.format("{@st59}%s (%d)", entry.label, entry.count))
+        btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_jump_click")
+        btn:SetEventScriptArgString(ui.LBUTTONUP, entry.tag)
+    end
+    g.another_inventory_header_y = header_y
+end
+
+function Another_inventory_jump_click(frame, ctrl, tag, num)
+    local view = Another_inventory_view_visible()
+    local y = g.another_inventory_header_y and g.another_inventory_header_y[tag]
+    if not view or not y then
+        return
+    end
+    g.another_inventory_jumped = tag
+    -- 畳んであっても見出しの位置へは飛べる(畳みは見出しのクリックで開く)
+    view:SetScrollPos(y)
+    view:InvalidateScrollBar()
+    local root = view:GetParent()
+    local jump = root and root:GetChild(g.AINV_JUMP)
+    if jump then
+        for i = 0, jump:GetChildCount() - 1 do
+            local btn = jump:GetChildByIndex(i)
+            local this = btn:GetName() == "ainv_jump_" .. tag
+            AUTO_CAST(btn)
+            btn:SetSkinName(this and "inv_bag_paper_selected_Default" or "inv_bag_paper")
+            local label = Another_inventory_label(string.sub(btn:GetName(), string.len("ainv_jump_") + 1))
+            btn:SetText("{s14}{b}" .. (this and "{#FFF3DE}" or "{#322419}") .. label .. "{/}{/}")
+        end
+    end
+    g.vlog("another_inventory: %s へ飛んだ(y=%d)", tag, y)
 end
 
 -- 品物 → (タグ, 小分類)。素のインベントリで描かない品物(シルバー・隠し品)は nil
@@ -252,7 +362,7 @@ function Another_inventory_header(view, name, y, x, w, h, text, key, collapsed, 
     AUTO_CAST(btn)
     btn:SetSkinName("None")
     btn:SetTextAlign("left", "center")
-    btn:SetText(string.format("{@st42b}{s%d}%s %s{/}{/}", font_size, collapsed and "+" or "-", text))
+    btn:SetText(string.format("{#100D10}{s%d}{b}%s %s{/}{/}{/}", font_size, collapsed and "+" or "-", text))
     btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_header_click")
     btn:SetEventScriptArgString(ui.LBUTTONUP, key)
     btn:SetTextTooltip(g.lang == "Japanese" and "{ol}クリックで畳む / 開く" or "{ol}Click to collapse / expand")
@@ -277,6 +387,9 @@ end
 function Another_inventory_build(view, to_top)
     local inventory = ui.GetFrame("inventory")
     local scroll = to_top and 0 or view:GetScrollCurPos()
+    -- 一覧を出している間に素がバッグを選び直す(装備を外したときに外した品物のバッグへ移る など)と、
+    -- その枠がまた出てくる。作り直すたびに隠し直す
+    Another_inventory_vanilla_bags(inventory, false, true)
     view:RemoveAllChild()
     local cap = Another_inventory_search_cap(inventory)
     local collapsed = g.settings.another_inventory.collapsed
@@ -328,16 +441,26 @@ function Another_inventory_build(view, to_top)
         end
     end
     -- 並べる
-    local slot_size = tonumber(inventory:GetUserConfig("TREE_SLOT_SIZE")) or 60
+    -- 列の数は素と同じ(10)。左の列のぶん幅が減るので、枠の大きさを幅に合わせて縮める(素は 60)
     local cols = tonumber(inventory:GetUserConfig("TREE_COL_COUNT")) or 10
     local spc = 3
-    local width = view:GetWidth() - 20
+    local width = view:GetWidth() - g.AINV_SCROLL_W
+    local slot_size = math.min(tonumber(inventory:GetUserConfig("TREE_SLOT_SIZE")) or 60,
+        math.floor((width - 4 - g.AINV_INDENT + spc) / cols) - spc)
+    local jump_tags = {}
+    local header_y = {}
     local y = 4
     local slotsets = 0
     for _, tag in ipairs(Another_inventory_tag_order()) do
         local group = groups[tag]
         if group then
             local is_collapsed = collapsed[tag] == true
+            header_y[tag] = math.max(0, y - 4)
+            jump_tags[#jump_tags + 1] = {
+                tag = tag,
+                label = Another_inventory_label(tag),
+                count = group.count
+            }
             Another_inventory_header(view, "ainv_h_" .. tag, y, 4, width, g.AINV_HEADER_H,
                 string.format("%s (%d)", Another_inventory_label(tag), group.count), tag, is_collapsed, 18)
             y = y + g.AINV_HEADER_H
@@ -388,6 +511,7 @@ function Another_inventory_build(view, to_top)
         empty:SetText(g.lang == "Japanese" and "{@st42b}{s16}合う品物がありません{/}{/}" or
                           "{@st42b}{s16}No matching items{/}{/}")
     end
+    Another_inventory_build_jump(view, jump_tags, header_y)
     view:SetScrollPos(scroll)
     view:InvalidateScrollBar()
     -- 判断材料: 一覧が空や欠けに見えるとき、分類で落ちたのか、検索で絞られたのかを分けるため。
