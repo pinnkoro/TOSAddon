@@ -2367,7 +2367,7 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
                                   "{ol}If checked, activate item auto-deposit/withdrawal{nl}configured per character")
     -- 素の倉庫・インベントリと揃えて × の左隣に丸い「?」を置く（絵は素の inventory.xml の question と同じ）。
     -- 金額設定の見出しの右に置くと、幅がインベントリに合わせて縮んだときに重なる
-    local help = setting:CreateOrGetControl('button', "awh_help", width - 95, 13, 30, 30)
+    local help = setting:CreateOrGetControl('button', "awh_help", width - 95, 15, 30, 30)
     AUTO_CAST(help)
     help:SetImage("bgld1_control_question")
     help:SetTextTooltip("HELP")
