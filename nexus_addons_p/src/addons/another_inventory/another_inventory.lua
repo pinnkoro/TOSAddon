@@ -292,36 +292,45 @@ function Another_inventory_build_jump(view, tags, header_y)
     end
     AUTO_CAST(jump)
     jump:RemoveAllChild()
+    g.another_inventory_header_y = header_y
+    g.another_inventory_jump_tags = tags
+    Another_inventory_paint_jump(jump)
+end
+
+-- 左の列の絵を(作り直さずに)描き直す。選択中のカテゴリだけ _clicked の絵にする。
+-- 押したときもこれを通す。以前は押したときだけ GetChildByIndex で子を辿って描き直していたが、
+-- 選択中の絵が変わらず、開き直したときだけ光る形で出ていた。作るときと同じ並び(tags)で
+-- 名前から引き直せば、作った直後と押した後で必ず同じ見た目になる
+function Another_inventory_paint_jump(jump)
     -- 絵は旧来のインベントリのタブ絵(g.INV_TAG_ICONS。Another Warehouse の左のタブと同じ)
-    for i, entry in ipairs(tags) do
+    for i, entry in ipairs(g.another_inventory_jump_tags or {}) do
         local pic = g.inv_tag_icon_tab(jump, "ainv_jump_" .. entry.tag, 2, (i - 1) * g.AINV_JUMP_STEP, entry.tag,
             g.another_inventory_jumped == entry.tag, string.format("%s (%d)", entry.label, entry.count))
         pic:SetEventScript(ui.LBUTTONUP, "Another_inventory_jump_click")
         pic:SetEventScriptArgString(ui.LBUTTONUP, entry.tag)
     end
-    g.another_inventory_header_y = header_y
+    jump:Invalidate()
 end
 
 function Another_inventory_jump_click(frame, ctrl, tag, num)
     local view = Another_inventory_view_visible()
     local y = g.another_inventory_header_y and g.another_inventory_header_y[tag]
     if not view or not y then
+        g.vlog("another_inventory: %s へ飛べない(一覧=%s 見出しの位置=%s)", tostring(tag), tostring(view ~= nil),
+            tostring(y))
         return
     end
     g.another_inventory_jumped = tag
+    g.vlog("another_inventory: %s へ飛んだ(y=%d)", tag, y)
     -- 畳んであっても見出しの位置へは飛べる(畳みは見出しのクリックで開く)
     view:SetScrollPos(y)
     view:InvalidateScrollBar()
     local root = view:GetParent()
     local jump = root and root:GetChild(g.AINV_JUMP)
     if jump then
-        for i = 0, jump:GetChildCount() - 1 do
-            local pic = jump:GetChildByIndex(i)
-            local this_tag = string.sub(pic:GetName(), string.len("ainv_jump_") + 1)
-            g.inv_tag_icon_tab(jump, pic:GetName(), pic:GetX(), pic:GetY(), this_tag, this_tag == tag)
-        end
+        AUTO_CAST(jump)
+        Another_inventory_paint_jump(jump)
     end
-    g.vlog("another_inventory: %s へ飛んだ(y=%d)", tag, y)
 end
 
 -- 品物 → (タグ, 小分類)。素のインベントリで描かない品物(シルバー・隠し品)は nil
