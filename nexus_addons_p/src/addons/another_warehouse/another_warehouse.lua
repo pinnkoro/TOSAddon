@@ -117,11 +117,13 @@ g.AWH_FAVORITE_SLOTSET = "sset_awh_favorites"
 -- **タグのタブ(1 〜 12)と重ねないこと。** 以前は 11 だったが、2026-12-25 の刷新でタブを
 -- タグ方式(Another_warehouse_tab_keys)へ移して 12 個になり、11 番が「生活」と重なった。
 g.AWH_FAVORITE_TAB = 100
--- タブの列の幅と一覧の幅。タブが絵から文字ボタンになり、「成長材料」などの 4 文字が入る幅が
--- 要るので、タブの列を 40 → 62 へ広げ、そのぶん一覧の枠を詰めた(窓の幅 670 は倉庫に合わせた固定値)。
--- 一覧の中身はスロット 10 列(54 * 10)+ 木の字下げ 15 + 左 5 = 560 なので、570 で収まる。
-g.AWH_TAB_WIDTH = 62
-g.AWH_TREE_WIDTH = 570
+-- タブの列の幅と一覧の幅(窓の幅 670 は倉庫に合わせた固定値)。
+-- 2026-12-25 の刷新直後はタブを文字ボタンにしたので列を 40 → 62 へ広げ、一覧の枠を詰めていたが、
+-- タブを絵(g.INV_TAG_ICON_W = 40)に戻した後も 62 のままで、**一覧の右端の列がスクロールバーの下に
+-- 潜っていた**(枠 586 に対し、中身はスロット 10 列 540 + 見出しの字下げ + スクロールバーで収まらない)。
+-- 絵のタブに合わせて刷新前と同じ幅(列 40 / 枠 613 / 木 600)へ戻す。
+g.AWH_TAB_WIDTH = g.INV_TAG_ICON_W
+g.AWH_TREE_WIDTH = 600
 
 -- `etc` の入れ物。**添字を引く前に必ずここを通すこと。**
 -- 移行してきた設定ファイルには `etc` が無いことがあり(読み込みは作らない)、
@@ -906,13 +908,14 @@ function Another_warehouse_frame_over_lap()
     awh:EnableHittestFrame(1)
     awh:SetLayerLevel(97)
     awh:RemoveAllChild()
-    local gb_x = g.AWH_TAB_WIDTH + 10
+    local gb_x = g.AWH_TAB_WIDTH + 5
     local gb = awh:CreateOrGetControl("groupbox", "gb", gb_x, 0, 0, 0)
     AUTO_CAST(gb)
     gb:EnableScrollBar(1)
     gb:SetSkinName("test_frame_midle")
     awh:Resize(670, 570)
     gb:Resize(658 - gb_x, 560)
+    g.vlog("another_warehouse: 一覧の枠 x=%d w=%d 木の幅=%d", gb_x, gb:GetWidth(), g.AWH_TREE_WIDTH)
     awh:ShowWindow(1)
     local inventory = ui.GetFrame("inventory")
     INVENTORY_SET_CUSTOM_RBTNDOWN("Another_warehouse_inv_rbtn")

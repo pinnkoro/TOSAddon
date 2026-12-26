@@ -92,9 +92,9 @@ g._nexus_addons_p = {{
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 のゲームのアップデートで一覧が空になっていたのを直しました。タブはインベントリのフィルタと同じ分け方になり、入出金のボタンが枠からはみ出さないようにしました",
-    updated_note_en = "Fixed the list being empty after the 2026-12-25 game update. Tabs now follow the inventory filters, and the deposit/withdraw buttons fit inside their box",
+    updated = "2.29.1",
+    updated_note_jp = "一覧の右端の列がスクロールバーの下に隠れていたのを直しました",
+    updated_note_en = "Fixed the rightmost column of the list being hidden under the scrollbar",
     data = {
         use = 0,
         name = "Another Warehouse",
@@ -479,9 +479,9 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 のゲームのアップデート後、ボス召喚の確認の省略とインベントリの右クリックが効かなかったのを直しました。インベントリのボタンは検索欄に重なっていたので、タイトル帯へ移しました",
-    updated_note_en = "Fixed boss summon confirmation skip and inventory right-click after the 2026-12-25 update. The inventory button overlapped the search box, so it moved to the title bar",
+    updated = "2.29.1",
+    updated_note_jp = "連続使用・ゴミ箱の窓が新しいインベントリに重なっていたので、インベントリの左隣に出すようにしました",
+    updated_note_en = "The continuous use and discard windows overlapped the new inventory, so they now open to its left",
     data = {
         use = 0,
         name = "No Check",
