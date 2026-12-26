@@ -42,7 +42,7 @@ g._nexus_addons_p_sections = {{
 g._nexus_addons_p = {{
     key = "aethergem_manager",
     category = "gear",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいインベントリでボタンがバッグのスロットに重なっていたので、タイトル帯へ移しました",
     updated_note_en = "The inventory button overlapped bag slots in the new inventory (2026-12-25), so it moved to the title bar",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
@@ -92,7 +92,7 @@ g._nexus_addons_p = {{
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 のゲームのアップデートで一覧が空になっていたのを直しました。タブはインベントリのフィルタと同じ分け方になり、入出金のボタンが枠からはみ出さないようにしました",
     updated_note_en = "Fixed the list being empty after the 2026-12-25 game update. Tabs now follow the inventory filters, and the deposit/withdraw buttons fit inside their box",
     data = {
@@ -105,7 +105,7 @@ g._nexus_addons_p = {{
 }, {
     key = "another_inventory",
     category = "storage",
-    since = g.VER_NEXT,
+    since = "2.29.0",
     data = {
         use = 0,
         name = "Another Inventory",
@@ -129,7 +129,7 @@ g._nexus_addons_p = {{
 }, {
     key = "archeology_helper",
     category = "content",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいインベントリに合わせて、遺物の番号と NEW の印、遺物を拾ったときに止まるのを直しました。祭壇・入場画面ではインベントリのフィルタでアーキオロジーに絞ります。遺物の並べ替えとセクション分けは新しいインベントリでは使えなくなったので終了しました",
     updated_note_en = "Relic numbers, NEW marks and an error when picking up relics were fixed for the new inventory (2026-12-25). The altar and entry screens now use the inventory's Archeology filter. Relic sorting and sections were retired as the new inventory cannot support them",
     data = {
@@ -227,7 +227,7 @@ g._nexus_addons_p = {{
     key = "cc_helper",
     category = "char",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいインベントリでボタンがバッグのスロットに重なっていたので、タイトル帯へ移しました。倉庫を開いたままの搬入・搬出で倉庫が閉じる・途中で止まる・終了後に閉じる設定が効かない、を直しました。倉庫を開いている間、登録した物をいま装備できているかの一覧を出すようにしました",
     updated_note_en = "The inventory button overlapped bag slots in the new inventory (2026-12-25), so it moved to the title bar. Fixed the storage closing or stalling during put / take-out, and the close-when-done option not closing it. While the team storage is open, a panel shows whether each registered item is equipped",
     data = {
@@ -241,7 +241,7 @@ g._nexus_addons_p = {{
     key = "characters_item_serch",
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいアイコン列で右クリックが効かなくなっていたのを直しました。右下の「アイテム」のアイコンを右クリックすると開きます。表示名の綴りを Search に直しました",
     updated_note_en = "Right-click stopped working with the new icon bar (2026-12-25). Right-click the Items icon at the bottom right to open it. Fixed the name spelling to Search",
     data = {
@@ -256,7 +256,7 @@ g._nexus_addons_p = {{
 }, {
     key = "continue_reinforce",
     category = "gear",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しい強化画面に合わせて作り直しました。操作パネルは強化欄の下段へ移り、補助剤の自動選択も素の選択欄を使います",
     updated_note_en = "Rebuilt for the new reinforce screen (2026-12-25). The control panel moved to the lower row of the reinforce area, and auxiliary materials are picked through the game's own selector",
     data = {
@@ -318,7 +318,7 @@ g._nexus_addons_p = {{
 }, {
     key = "goddess_icor_manager",
     category = "gear",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しい女神装備の画面に合わせて、刻印保存・ランダムオプションの適用を直しました。素の窓を開くと崩れて止まっていたのも直しました。新しいインベントリでボタンがバッグのスロットに重なっていたので、タイトル帯へ移しました",
     updated_note_en = "Fixed engrave saving and random option apply for the new goddess equipment screen (2026-12-25), and an error that broke the game's window when opened. The inventory button overlapped bag slots in the new inventory (2026-12-25), so it moved to the title bar",
     data = {
@@ -345,7 +345,7 @@ g._nexus_addons_p = {{
     key = "indun_list_viewer",
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいステータス窓で代表クラスを変えたとき、一覧が更新されなかったのを直しました",
     updated_note_en = "Fixed the list not updating when the representative class is changed in the new status window (2026-12-25)",
     data = {
@@ -382,7 +382,7 @@ g._nexus_addons_p = {{
 }, {
     key = "job_change_helper",
     category = "char",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいインベントリでボタンがバッグのスロットに重なっていたので、タイトル帯へ移しました",
     updated_note_en = "The inventory button overlapped bag slots in the new inventory (2026-12-25), so it moved to the title bar",
     data = {
@@ -430,7 +430,7 @@ g._nexus_addons_p = {{
     key = "monster_card_changer",
     category = "gear",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいカード窓に合わせて、プリセットの表示・適用・名前の変更を直しました。新しいインベントリでボタンがバッグのスロットに重なっていたので、タイトル帯へ移しました。倉庫を開いている間はカード窓を開かずに動きます(開くと倉庫が閉じるため)",
     updated_note_en = "Fixed preset display, apply and rename for the new card window (2026-12-25). The inventory button overlapped bag slots in the new inventory (2026-12-25), so it moved to the title bar. While the team storage is open, MCC works without opening the card window (opening it closes the storage)",
     data = {
@@ -466,7 +466,7 @@ g._nexus_addons_p = {{
 }, {
     key = "my_buffs_control",
     category = "battle",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいバフ欄で、隠したバフの残り時間の文字だけが残っていたのを直しました",
     updated_note_en = "Fixed the remaining-time text of hidden buffs staying on screen with the new buff bar (2026-12-25)",
     data = {
@@ -479,7 +479,7 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 のゲームのアップデート後、ボス召喚の確認の省略とインベントリの右クリックが効かなかったのを直しました。インベントリのボタンは検索欄に重なっていたので、タイトル帯へ移しました",
     updated_note_en = "Fixed boss summon confirmation skip and inventory right-click after the 2026-12-25 update. The inventory button overlapped the search box, so it moved to the title bar",
     data = {
@@ -637,7 +637,7 @@ g._nexus_addons_p = {{
 }, {
     key = "status_point_check",
     category = "char",
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しいステータス窓(F1)にボタンを出すようにしました",
     updated_note_en = "The button now appears in the new status window (F1, 2026-12-25)",
     data = {
@@ -698,7 +698,7 @@ g._nexus_addons_p = {{
     key = "mini_addons",
     category = "misc",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 のゲームのアップデートで止まっていた機能を直しました(初期化が途中で止まる・PT バフ非表示・ヘアエンチャント・特性の並べ替え・封鎖戦報酬の受け取りなど)。イコル検索は新しいインベントリでは効かなくなりました",
     updated_note_en = "Fixed features broken by the 2026-12-25 game update (initialization stopping midway, party buff hiding, hair enchant, ability sort, siege reward claiming, etc.). Icor search no longer works with the new inventory",
     data = {
