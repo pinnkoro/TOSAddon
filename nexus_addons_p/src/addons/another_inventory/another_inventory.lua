@@ -242,8 +242,9 @@ function Another_inventory_view(inventory)
     AUTO_CAST(root)
     root:SetOffset(tpl:GetX(), top)
     root:Resize(w, h)
-    -- 素の一覧の下地(inventoryitemGbox)は y=108 からなので、広げた上の段にも同じ下地を敷く
-    root:SetSkinName("bgld_material_inset")
+    -- 下地は Another Warehouse の一覧(gb)と同じ茶色にそろえる。素の一覧の白い下地
+    -- (inventoryitemGbox, y=108 から)は、この窓が上の段から下端まで覆うので見えない
+    root:SetSkinName("test_frame_midle")
     root:EnableHitTest(1)
     root:EnableScrollBar(0)
     root:SetEventScript(ui.DROP, "Another_inventory_on_drop")
