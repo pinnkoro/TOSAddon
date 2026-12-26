@@ -215,7 +215,7 @@ local MAIN_FRAME_SETTINGS = {{
     text_jp = "ヘアアクセサリーのエンチャント自動付与を使いやすく",
     text_kr = "헤어 액세서리 자동 인챈트 사용성 개선",
     text_en = "Hair Accessory Auto-Enchant UX improved",
-    updated = core_g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 で素に連続付与が入ったので、素の連続付与の上で希望オプション・目標ランク・演出を待たずに実行が効くように作り直しました",
     updated_note_en = "Rebuilt on top of the game's own repeat enchant added on 2026-12-25; wanted options, target rank and skip-animation now ride on it"
     -- 「更新」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
@@ -239,7 +239,7 @@ local MAIN_FRAME_SETTINGS = {{
     text_en = "Sort abilities in skill order",
     -- 「NEW」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
     since = "2.4.0",
-    updated = core_g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 の新しい特性欄に合わせて直しました(「全特性」の表示で並べ替えます)",
     updated_note_en = "Fixed for the new ability panel (2026-12-25); sorting applies to the All Traits view"
 }, {
@@ -277,7 +277,7 @@ local MAIN_FRAME_SETTINGS = {{
     text_jp = "PTメンバーのバフを非表示",
     text_kr = "파티원 버프 숨기기",
     text_en = "Hide buffs for party members",
-    updated = core_g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 のゲームのアップデート後、PT メンバーのバフが隠れなかったのを直しました。一度も設定していないバフは、一覧の見た目どおり表示します",
     updated_note_en = "Fixed party member buffs not being hidden after the 2026-12-25 update. Buffs you never set are now shown, as the list displays them"
 }, {
@@ -301,7 +301,7 @@ local MAIN_FRAME_SETTINGS = {{
     text_kr = "인벤토리 검색 확장(아이커 능력치·유물 효과로도 검색) ※2026-12-25 새 인벤토리에서는 작동하지 않습니다",
     text_en = "Extended inventory search (also matches Icor status and relic effects) *Does not work with the new inventory (2026-12-25)",
     -- 「更新」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
-    updated = core_g.VER_NEXT,
+    updated = "2.29.0",
     updated_note_jp = "2026-12-25 のインベントリ刷新で、この機能は乗せる先が無くなったため効かなくなりました(素の名前検索のままになります)",
     updated_note_en = "This no longer works since the inventory was rebuilt in the 2026-12-25 update (the standard name search is used)"
 }, {
@@ -541,7 +541,7 @@ local SUB_FRAME_SETTINGS = {
         text_en = "Claim siege rewards and refresh the guild storage (weekly, after Sun 7 PM)",
         -- 「NEW」の印。**採番するまでは core_g.VER_NEXT を書く**(CLAUDE.md の先行採番の禁止)。
         since = "2.13.0",
-        updated = core_g.VER_NEXT,
+        updated = "2.29.0",
         updated_note_jp = "2026-12-25 のゲームのアップデート後、封鎖戦の報酬の受け取り済みをボスごとに確かめるようにしました",
         updated_note_en = "After the 2026-12-25 update, siege rewards are now checked as claimed per boss"
     }}
