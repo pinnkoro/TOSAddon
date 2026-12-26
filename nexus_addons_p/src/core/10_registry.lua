@@ -479,9 +479,9 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 のゲームのアップデート後、ボス召喚の確認の省略とインベントリの右クリックが効かなかったのを直しました。インベントリのボタンは検索欄に重なっていたので、タイトル帯へ移しました",
-    updated_note_en = "Fixed boss summon confirmation skip and inventory right-click after the 2026-12-25 update. The inventory button overlapped the search box, so it moved to the title bar",
+    updated = g.VER_NEXT,
+    updated_note_jp = "連続使用・ゴミ箱の窓が新しいインベントリに重なっていたので、インベントリの左隣に出すようにしました",
+    updated_note_en = "The continuous use and discard windows overlapped the new inventory, so they now open to its left",
     data = {
         use = 0,
         name = "No Check",
