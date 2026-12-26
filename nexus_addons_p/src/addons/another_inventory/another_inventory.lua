@@ -51,6 +51,8 @@ g.AINV_EQUIP_SPLIT = 6 -- 装備の枠と一覧の間の隙間
 -- 装備の枠の並び。文字列は部位(素の部品の名前)、"|" は区切りの隙間。
 -- {box=...} は素の部品が入れ物(WEAPON_bg / SW_bg)の中にある武器で、入れ物ごと動かす。
 -- {set=n} は武器セットのボタン(右クリックで装備する武器をどちらのセットへ入れるか)。
+-- {from=...} はもう一方の入れ物の部位を借りて並べる(装備の段にヘアコスを出す)。借りた入れ物は
+-- その部位のぶんの大きさだけにして重ね、ほかの部品は隠す(入れ物は hittestbox=false なので下の枠の邪魔をしない)。
 -- 装備(gbox_Equipped の中)と外見(gbox_Dressed の中)を、左のボタンで切り替える
 g.AINV_EQUIP_VIEWS = {
     equip = {
@@ -65,7 +67,10 @@ g.AINV_EQUIP_VIEWS = {
         }, {
             box = "SW_bg",
             spots = {"RH_SUB", "LH_SUB"}
-        }, "|", "SHIRT", "PANTS", "GLOVES", "BOOTS"},
+        }, "|", "SHIRT", "PANTS", "GLOVES", "BOOTS", "|", {
+            from = "gbox_Dressed",
+            spots = {"HAT", "HAT_T", "HAT_L"}
+        }},
                 {"EARRING", "NECK", "RING1", "RING2", "SEAL", "|", "CORE", "ARK", "SHOULDER", "BELT", "RELIC"}}
     },
     look = {
@@ -75,7 +80,10 @@ g.AINV_EQUIP_VIEWS = {
     }
 }
 g.AINV_EQUIP_VIEW_ORDER = {"equip", "look"}
-g.AINV_EQUIP_SLOT = 54 -- 装備の枠の大きさ(素は 50 / 60 が混ざっているのでそろえる)
+g.AINV_EQUIP_SLOT = 54 -- 装備の枠の大きさの上限(素は 50 / 60 が混ざっているのでそろえる)
+g.AINV_EQUIP_SLOT_MIN = 32 -- 窓が狭いときに縮める下限
+-- 実際の枠の大きさ。いちばん長い段が窓の幅に収まるよう Another_inventory_equip_slot_size が決める
+g.another_inventory_equip_s = g.AINV_EQUIP_SLOT
 g.AINV_EQUIP_GAP = 4
 g.AINV_EQUIP_SEP = 14 -- "|" の幅
 g.AINV_EQUIP_SET_W = 22 -- 武器セットのボタンの幅
@@ -480,7 +488,8 @@ end
 -- 残り(キャラの絵・武器の入れ替えボタン・装備したときの光など)は隠す。
 -- 左に「装備」「外見」のボタンを置き、選んだほうの入れ物(gbox_Equipped / gbox_Dressed)だけを出す
 function Another_inventory_equip_panel(root, w)
-    local s, gap = g.AINV_EQUIP_SLOT, g.AINV_EQUIP_GAP
+    local x0 = g.AINV_EQUIP_TAB_W + 4
+    local s, gap = Another_inventory_equip_slot_size(w - x0), g.AINV_EQUIP_GAP
     local h = gap + 2 * (s + gap) + gap
     -- 装備の枠の下地。一覧(茶色)より暗い色にして分ける。素の部品より先に作って下に敷く
     -- (バッグ表示へ戻すと素の部品だけ外すので、作り直したときも素の部品が上に来る)
@@ -506,21 +515,45 @@ function Another_inventory_equip_panel(root, w)
     end
     local keep = {}
     local placed, hidden = 0, 0
-    local x0 = g.AINV_EQUIP_TAB_W + 4
+    local borrowed = {}
     for i, key in ipairs(g.AINV_EQUIP_VIEW_ORDER) do
         local def = g.AINV_EQUIP_VIEWS[key]
         local box = panel:GetChild(def.box)
         if box then
             AUTO_CAST(box)
-            keep[def.box] = key == current
+            keep[def.box] = keep[def.box] or key == current
             Another_inventory_equip_place(box, x0, 0, w - x0, h)
             -- 素の入れ物はスクロールバー付き。詰め直すと隠した部品のぶん中身が大きくなりスクロールが出る
             box:EnableScrollBar(0)
             box:SetScrollPos(0)
-            placed = placed + Another_inventory_equip_layout(box, def.rows, w - x0)
+            local n, borrow = Another_inventory_equip_layout(box, def.rows, w - x0)
+            placed = placed + (key == current and n or 0)
+            if key == current then
+                borrowed = borrow
+            end
         end
         Another_inventory_equip_tab(panel, key, 2, gap + (i - 1) * (s + gap), key == current)
         keep["ainv_equip_tab_" .. key] = true
+    end
+    -- 借りた部位(装備の段のヘアコス)。入れ物の配置はどちらの段でも一度作り直しているので、全部並べた後に
+    -- 借りた部位のぶんだけへ縮めて重ねる(先に縮めると、外見の段の並べ直しで元の大きさへ戻される)
+    for _, b in ipairs(borrowed) do
+        local other = panel:GetChild(b.from)
+        if other then
+            AUTO_CAST(other)
+            keep[b.from] = true
+            Another_inventory_equip_place(other, x0 + b.x, b.y, #b.spots * (s + gap) - gap, s)
+            local inner = {}
+            for i, spot in ipairs(b.spots) do
+                placed = placed + Another_inventory_equip_spot(other, spot, (i - 1) * (s + gap), 0, inner)
+            end
+            for i = 0, other:GetChildCount() - 1 do
+                local child = other:GetChildByIndex(i)
+                if child then
+                    child:ShowWindow(inner[child:GetName()] and 1 or 0)
+                end
+            end
+        end
     end
     -- panel の直下は、選んだほうの入れ物と左のボタンだけを出す(キャラの絵・素のタブなどは隠す)。
     -- 入れ物の中の部品の出し入れは Another_inventory_equip_layout が決める
@@ -541,33 +574,58 @@ function Another_inventory_equip_panel(root, w)
             ctrl:ShowWindow(0)
         end
     end
-    local sig = current .. placed
+    local sig = current .. placed .. "/" .. s
     if g.another_inventory_equip_logged ~= sig and
-        g.vlog("another_inventory: 装備の枠(%s) %d 部位を並べた(隠した部品 %d 高さ %d 武器セット %d)", current, placed,
-            hidden, h, Another_inventory_weapon_set_current()) then
+        g.vlog("another_inventory: 装備の枠(%s) %d 部位を並べた(隠した部品 %d 高さ %d 枠 %d 幅 %d 武器セット %d)",
+            current, placed, hidden, h, s, w - x0, Another_inventory_weapon_set_current()) then
         g.another_inventory_equip_logged = sig
     end
     return h
 end
 
--- 1 つの入れ物の中を、rows の並びへ詰め直す。置いた部位の数を返す。
--- 置かなかった部品(装備したときの光・武器の入れ替えボタンなど)は隠す
-function Another_inventory_equip_layout(box, rows, w)
-    local s, gap, sep, set_w = g.AINV_EQUIP_SLOT, g.AINV_EQUIP_GAP, g.AINV_EQUIP_SEP, g.AINV_EQUIP_SET_W
-    local keep = {}
-    local placed = 0
-    for r, row in ipairs(rows) do
-        local row_w = 0
-        for _, entry in ipairs(row) do
-            if entry == "|" then
-                row_w = row_w + sep
-            elseif type(entry) == "table" and entry.set then
-                row_w = row_w + set_w + gap
-            else
-                local n = type(entry) == "table" and #entry.spots or 1
-                row_w = row_w + n * (s + gap)
+-- 1 段の幅のうち、枠の数と、枠以外(区切り・武器セットのボタン)の幅
+function Another_inventory_equip_row_measure(row)
+    local gap, sep, set_w = g.AINV_EQUIP_GAP, g.AINV_EQUIP_SEP, g.AINV_EQUIP_SET_W
+    local slots, fixed = 0, 0
+    for _, entry in ipairs(row) do
+        if entry == "|" then
+            fixed = fixed + sep
+        elseif type(entry) == "table" and entry.set then
+            fixed = fixed + set_w + gap
+        else
+            slots = slots + (type(entry) == "table" and #entry.spots or 1)
+        end
+    end
+    return slots, fixed
+end
+
+-- 枠の大きさ。どの段も幅 w に収まる大きさ(上限 g.AINV_EQUIP_SLOT)にそろえる。
+-- 装備の段にヘアコスを足すと、上限の大きさでは 1 段に収まらない
+function Another_inventory_equip_slot_size(w)
+    local s = g.AINV_EQUIP_SLOT
+    for _, def in pairs(g.AINV_EQUIP_VIEWS) do
+        for _, row in ipairs(def.rows) do
+            local slots, fixed = Another_inventory_equip_row_measure(row)
+            if slots > 0 then
+                s = math.min(s, math.floor((w - fixed) / slots) - g.AINV_EQUIP_GAP)
             end
         end
+    end
+    s = math.max(g.AINV_EQUIP_SLOT_MIN, s)
+    g.another_inventory_equip_s = s
+    return s
+end
+
+-- 1 つの入れ物の中を、rows の並びへ詰め直す。置いた部位の数と、借りる部位({from=...})の置き場所を返す。
+-- 置かなかった部品(装備したときの光・武器の入れ替えボタンなど)は隠す
+function Another_inventory_equip_layout(box, rows, w)
+    local s, gap, sep, set_w = g.another_inventory_equip_s, g.AINV_EQUIP_GAP, g.AINV_EQUIP_SEP, g.AINV_EQUIP_SET_W
+    local keep = {}
+    local placed = 0
+    local borrowed = {}
+    for r, row in ipairs(rows) do
+        local slots, fixed = Another_inventory_equip_row_measure(row)
+        local row_w = fixed + slots * (s + gap)
         local x = math.max(0, math.floor((w - row_w) / 2))
         local y = gap + (r - 1) * (s + gap)
         for _, entry in ipairs(row) do
@@ -577,6 +635,14 @@ function Another_inventory_equip_layout(box, rows, w)
                 Another_inventory_weapon_set_button(box, entry.set, x, y, set_w, s)
                 keep["ainv_wset_" .. entry.set] = true
                 x = x + set_w + gap
+            elseif type(entry) == "table" and entry.from then
+                borrowed[#borrowed + 1] = {
+                    from = entry.from,
+                    spots = entry.spots,
+                    x = x,
+                    y = y
+                }
+                x = x + #entry.spots * (s + gap)
             elseif type(entry) == "table" then
                 -- 武器: 入れ物(WEAPON_bg / SW_bg)を枠 2 つぶんの大きさにして、中に並べる
                 local holder = GET_CHILD_RECURSIVELY(box, entry.box)
@@ -622,7 +688,7 @@ function Another_inventory_equip_layout(box, rows, w)
             end
         end
     end
-    return placed
+    return placed, borrowed
 end
 
 -- 左の「装備」「外見」のボタン
@@ -634,11 +700,12 @@ function Another_inventory_equip_tab(panel, key, x, y, selected)
         equip = "Equip",
         look = "Look"
     }
-    local btn = panel:CreateOrGetControl("button", "ainv_equip_tab_" .. key, x, y, g.AINV_EQUIP_TAB_W, g.AINV_EQUIP_SLOT)
+    local btn = panel:CreateOrGetControl("button", "ainv_equip_tab_" .. key, x, y, g.AINV_EQUIP_TAB_W,
+        g.another_inventory_equip_s)
     AUTO_CAST(btn)
     btn:SetGravity(ui.LEFT, ui.TOP)
     btn:SetOffset(x, y)
-    btn:Resize(g.AINV_EQUIP_TAB_W, g.AINV_EQUIP_SLOT)
+    btn:Resize(g.AINV_EQUIP_TAB_W, g.another_inventory_equip_s)
     btn:SetSkinName("test_pvp_btn")
     btn:SetText(string.format("{ol}{s15}%s%s{/}{/}", selected and "{#FFD800}" or "{#AAAAAA}", labels[key]))
     btn:SetColorTone(selected and "FFFFFFFF" or "FF888888")
@@ -740,11 +807,20 @@ function Another_inventory_weapon_spot(inv_item)
         return nil
     end
     local obj = GetIES(inv_item:GetObject())
+    -- DefaultEqpSlot は「本来の手 + 持てるもう一方の手」の並び(item_Equip.ies を数えた 2026-12-26 時点):
+    --   "RH" … 両手武器・槍・杖など / "RH LH" … 片手剣(左手にも持てる)
+    --   "LH" … 盾・トリンケット / "LH RH" … ダガー・ピストル・アーティファクト(右手にも持てる)
+    -- **先頭の手で決める。** 以前は "LH RH" を拾っておらず、ダガーは部位を渡さずに素へ回っていた
+    -- (素は手に持っている側のセットへ入れるので、選んだセットと違う側へ行き、
+    -- 「主装備を先に着用する必要があります」で弾かれていた)。
     local default = TryGetProp(obj, "DefaultEqpSlot", "None")
+    local hand = type(default) == "string" and string.match(default, "^(%u%u)") or nil
     local sub = g.another_inventory_weapon_set_chosen == 2
-    if default == "RH" or default == "RH LH" then
+    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s -> %s (セット %d)", tostring(default),
+        tostring(hand), g.another_inventory_weapon_set_chosen)
+    if hand == "RH" then
         return sub and "RH_SUB" or "RH"
-    elseif default == "LH" then
+    elseif hand == "LH" then
         return sub and "LH_SUB" or "LH"
     end
     return nil
@@ -757,14 +833,14 @@ function Another_inventory_equip_spot(parent, spot, x, y, keep)
         return 0
     end
     keep[spot] = true
-    Another_inventory_equip_place(slot, x, y, g.AINV_EQUIP_SLOT, g.AINV_EQUIP_SLOT)
+    Another_inventory_equip_place(slot, x, y, g.another_inventory_equip_s, g.another_inventory_equip_s)
     slot:ShowWindow(1)
     -- 落とし先は自前の受け口へ(Another_inventory_equip_drop)
     slot:SetEventScript(ui.DROP, "Another_inventory_equip_drop")
     local bg = parent:GetChild(spot .. "_bg")
     if bg then
         keep[spot .. "_bg"] = true
-        Another_inventory_equip_place(bg, x, y, g.AINV_EQUIP_SLOT, g.AINV_EQUIP_SLOT)
+        Another_inventory_equip_place(bg, x, y, g.another_inventory_equip_s, g.another_inventory_equip_s)
     end
     return 1
 end
@@ -1163,6 +1239,10 @@ function Another_inventory_build(view, to_top)
             local item_cls = obj and GetIES(obj)
             local tag, detail = Another_inventory_classify(item_cls)
             local vanilla_detail = detail
+            -- 「消費 > その他」から以前の「プレミアム」を分ける(Another Warehouse と同じ分け方)
+            if type(Another_warehouse_premium_detail) == "function" then
+                detail = Another_warehouse_premium_detail(item_cls, tag, detail)
+            end
             local relic_slot = (tag == "Archeology" and detail == g.AINV_RELIC_DETAIL) and
                                    Another_inventory_relic_slot(item_cls) or nil
             if relic_slot then

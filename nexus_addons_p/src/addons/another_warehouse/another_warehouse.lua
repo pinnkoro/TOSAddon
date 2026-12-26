@@ -946,11 +946,30 @@ g.AWH_TAG_DETAILS = {
     Card = {"Standard", "Legend", "Goddess"},
     Look = {"Costume", "Head", "Toy"},
     Growth = {"Icor", "Reinforce", "Gem", "Card", "Core", "Other"},
-    Consume = {"Combat", "Scroll", "Box", "Book", "Token", "Multiplier", "Other"},
+    Consume = {"Combat", "Scroll", "Box", "Book", "Token", "Multiplier", "Premium", "Other"},
     Craft = {"Recipe", "Material"},
     Life = {"Pharmacy", "Fishing", "Housing", "Collection"},
     Archeology = {"Artifact", "Material", "Management", "Portal"}
 }
+-- 「消費 > その他」から、以前の「プレミアム」(inven_baseid の TreeGroup が Premium)だった品物を
+-- 分ける小分類のキー。素の小分類には無いので、名前は Another_warehouse_tag_label が持つ。
+-- 刷新前は MarketCategory が Premium_Consume / Premium_Special の品物がここに入っていた
+-- (外見系の Premium_Costume などは素が「外形」へ入れるので対象外)。
+g.AWH_PREMIUM_DETAIL = "Premium"
+
+-- 素の (タグ, 小分類) のうち、「消費 > その他」で MarketCategory が Premium_ で始まるものを
+-- プレミアムの小分類へ移す。それ以外は受け取ったまま返す。Another Inventory からも呼ぶ。
+-- **素のフィルタとの照合には、移す前の小分類を使うこと**(素の INV_FILTER_DETAIL に Premium は無い)。
+function Another_warehouse_premium_detail(item_cls, tag, detail)
+    if tag == "Consume" and detail == "Other" then
+        local category = TryGetProp(item_cls, "MarketCategory", "None")
+        if type(category) == "string" and string.sub(category, 1, 8) == "Premium_" then
+            return g.AWH_PREMIUM_DETAIL
+        end
+    end
+    return detail
+end
+
 -- どのタグにも当たらない品物の置き場。**黙って捨てない**(倉庫から出せなくなる)。
 -- 「すべて」のタブの末尾にだけ出す。名前は素の INV_FILTER_LABEL_Other(「その他」)。
 g.AWH_OTHER_GROUP = "Other"
@@ -979,6 +998,9 @@ end
 function Another_warehouse_tag_label(key)
     if key == nil then
         return ""
+    end
+    if key == g.AWH_PREMIUM_DETAIL then
+        return g.lang == "Japanese" and "プレミアム" or g.lang == "kr" and "프리미엄" or "Premium"
     end
     local inventory = ui.GetFrame("inventory")
     local label = inventory and inventory:GetUserConfig("INV_FILTER_LABEL_" .. key) or nil
@@ -1011,7 +1033,7 @@ function Another_warehouse_classify(item_cls)
     if tag == nil then
         return g.AWH_OTHER_GROUP, nil
     end
-    return tag, detail
+    return tag, Another_warehouse_premium_detail(item_cls, tag, detail)
 end
 
 -- 小分類が何番目か(見つからなければ末尾)。
@@ -2305,8 +2327,14 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
     AUTO_CAST(setting)
     g.block_click_through(setting)
     setting:RemoveAllChild()
+    -- 幅はインベントリの左端までに収める。2026-12-25 の刷新でインベントリが広がり、固定の 740 だと
+    -- 右側がインベントリに重なって、右クリックで登録する品物が隠れていた。列数を減らし、そのぶん
+    -- 段を増やして枠の数(= 保存してある番号)は変えない(番号は 1 から順に左上から詰めて並ぶだけ)。
+    local cols = Another_warehouse_setting_cols(inventory)
+    local width = cols * 40 + 65
     setting:SetPos(670, 10)
-    setting:Resize(740, 1060)
+    setting:Resize(width, 1060)
+    setting:SetUserValue("SETTING_COLS", cols)
     setting:SetLayerLevel(96)
     setting:SetSkinName("test_frame_low")
     local title_gb = setting:CreateOrGetControl("groupbox", "title_gb", 0, 0, setting:GetWidth(), 55)
@@ -2314,11 +2342,12 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
     AUTO_CAST(title_gb)
     local title_text = title_gb:CreateOrGetControl("richtext", "title_text", 0, 0, ui.CENTER_HORZ, ui.TOP, 0, 15, 0, 0)
     AUTO_CAST(title_text)
-    title_text:SetText('{ol}{s26}Another Warehouse Setting')
+    -- 幅が狭いと s26 のタイトル（約 405px）が右端の ? と × にかかるので一段小さくする
+    title_text:SetText(width < 640 and '{ol}{s22}Another Warehouse Setting' or '{ol}{s26}Another Warehouse Setting')
     local close = setting:CreateOrGetControl("button", "close", 0, 0, 25, 25)
     AUTO_CAST(close)
     close:SetImage("testclose_button")
-    close:SetOffset(680, 15)
+    close:SetOffset(width - 60, 15)
     close:SetEventScript(ui.LBUTTONUP, "Another_warehouse_setting_close")
     local money_check = setting:CreateOrGetControl('checkbox', 'money_check', 25, 65, 25, 25)
     AUTO_CAST(money_check)
@@ -2336,15 +2365,18 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
     item_check:SetTextTooltip(g.lang == "Japanese" and
                                   "{ol}チェックをすると、自動搬出入有効化 各キャラクター毎に設定" or
                                   "{ol}If checked, activate item auto-deposit/withdrawal{nl}configured per character")
-    local help = setting:CreateOrGetControl('button', "awh_help", 695, 65, 25, 25)
+    -- 素の倉庫・インベントリと揃えて × の左隣に丸い「?」を置く（絵は素の inventory.xml の question と同じ）。
+    -- 金額設定の見出しの右に置くと、幅がインベントリに合わせて縮んだときに重なる
+    local help = setting:CreateOrGetControl('button', "awh_help", width - 95, 15, 30, 30)
     AUTO_CAST(help)
-    help:SetText("{img question_mark 15 15}")
+    help:SetImage("bgld1_control_question")
     help:SetTextTooltip("HELP")
     help:SetEventScript(ui.LBUTTONUP, "Another_warehouse_setting_help")
-    local amount_text = setting:CreateOrGetControl("richtext", "amount_text", 400, 65, 0, 30)
+    local amount_x = math.min(400, width - 180)
+    local amount_text = setting:CreateOrGetControl("richtext", "amount_text", amount_x, 65, 0, 30)
     AUTO_CAST(amount_text)
     amount_text:SetText(g.lang == "Japanese" and "{ol}自動入出金 金額設定" or "{ol}Auto Transfer Amount Config")
-    local amount_edit = setting:CreateOrGetControl('edit', 'amount_edit', 400, 90, 150, 35)
+    local amount_edit = setting:CreateOrGetControl('edit', 'amount_edit', amount_x, 90, 150, 35)
     AUTO_CAST(amount_edit)
     amount_edit:SetFontName("white_18_ol")
     amount_edit:SetTextAlign("center", "center")
@@ -2479,6 +2511,25 @@ local function another_warehouse_setting_slot_fill(slot, item_cls, count)
     end
 end
 
+-- 設定の枠の総数。以前の 17 列 x 58 段と同じ数にする(保存してある番号 1〜986 をすべて出すため)。
+g.AWH_SETTING_SLOTS = 17 * 58
+g.AWH_SETTING_MAX_COLS = 17
+g.AWH_SETTING_MIN_COLS = 8
+
+-- 設定画面の列数。窓の左端(670)からインベントリの左端までに収まるだけ並べる(最大は以前の 17)。
+-- インベントリは開くときに右から滑り込むので、寄りきった後の位置で決める(No Check の窓と同じ)。
+function Another_warehouse_setting_cols(inventory)
+    local screen_w = ui.GetClientInitialWidth()
+    local right = screen_w
+    if inventory and inventory:IsVisible() == 1 then
+        right = math.min(inventory:GetX(), screen_w - inventory:GetWidth())
+    end
+    local cols = math.floor((right - 670 - 10 - 65) / 40)
+    cols = math.max(g.AWH_SETTING_MIN_COLS, math.min(g.AWH_SETTING_MAX_COLS, cols))
+    g.vlog("another_warehouse: 設定画面 %d 列 (インベントリ左端=%d 画面幅=%d)", cols, right, screen_w)
+    return cols
+end
+
 function Another_warehouse_setting_slot_set(parent, slot_set_name)
     local slotset = parent:CreateOrGetControl('slotset', slot_set_name, 10, 10, 0, 0)
     AUTO_CAST(slotset)
@@ -2486,7 +2537,11 @@ function Another_warehouse_setting_slot_set(parent, slot_set_name)
     slotset:EnablePop(1)
     slotset:EnableDrag(1)
     slotset:EnableDrop(1)
-    slotset:SetColRow(17, 58)
+    local cols = parent:GetTopParentFrame():GetUserIValue("SETTING_COLS")
+    if cols <= 0 then
+        cols = g.AWH_SETTING_MAX_COLS
+    end
+    slotset:SetColRow(cols, math.ceil(g.AWH_SETTING_SLOTS / cols))
     slotset:SetSpc(0, 0)
     slotset:SetSkinName('slot')
     slotset:SetEventScript(ui.DROP, "Another_warehouse_setting_swap_item")
