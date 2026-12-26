@@ -19,6 +19,10 @@
 --     「素のバッグの枠でない所から来た品物」を装備欄からのドラッグとみなして item.UnEquip を呼ぶので、
 --     一覧の枠から一覧へ落としたものは自前の受け口(Another_inventory_on_drop)で止める。
 --   * 素の検索(SEARCH_CAP)に合わない品物は、一覧では薄くせずに出さない。
+--   * 一覧を出している間は、インベントリの窓の下端を画面右下のシステムメニューの上まで縮める
+--     (素のインベントリは画面の高さいっぱいで、システムメニューを覆っている)。
+--     縮めるのは窓と下地(bg3)だけで、下の段(検索欄・シルバー)は窓の下端に付いて一緒に上がる。
+--     素のバッグ表示へ戻すときに元の高さへ戻す。
 --   * 一覧の上に装備の枠を 2 段で出す(旧来のインベントリの上にあった装備欄。キャラの絵は出さない)。
 --     左のボタンで「装備」と「外見」(ヘアコスなど)を切り替える。武器セットのボタンで、右クリックで
 --     装備する武器をどちらのセットへ入れるかを選べる(素の ITEM_EQUIP_MSG に部位を渡す)。
@@ -89,6 +93,9 @@ g.AINV_INDENT = 12
 g.AINV_GAP = 6
 -- 一覧の作り直しを待つ時間(秒)。品物が続けて動くときに 1 回にまとめる
 g.AINV_REFRESH_DELAY = 0.2
+-- システムメニューの上に空ける隙間と、縮める量の上限(測り損ねたときに窓が潰れないように)
+g.AINV_SYSMENU_GAP = 4
+g.AINV_SYSMENU_MAX = 300
 
 function another_inventory_on_init()
     local inventory = ui.GetFrame("inventory")
@@ -115,6 +122,7 @@ function another_inventory_on_init()
         true)
     g.setup_hook_and_event(g.addon, "INVENTORY_OPEN", "Another_inventory_INVENTORY_OPEN", true)
     g.setup_hook(Another_inventory_ITEM_EQUIP_MSG, "ITEM_EQUIP_MSG")
+    g.setup_hook_and_event(g.addon, "INV_FIXED_FIT_ALL", "Another_inventory_INV_FIXED_FIT_ALL", true)
     if g.settings.another_inventory.list_mode == 1 and inventory:IsVisible() == 1 then
         Another_inventory_show(true)
     end
@@ -135,6 +143,7 @@ function another_inventory_on_teardown()
     if group then
         DESTROY_CHILD_BYNAME(group, g.AINV_ROOT)
     end
+    Another_inventory_fit_height(inventory, false)
     Another_inventory_vanilla_bags(inventory, true)
     g.inventory_toolbar_layout()
     g.vlog("another_inventory: OFF にしたので一覧とボタンを外した")
@@ -191,12 +200,15 @@ function Another_inventory_show(on)
             -- (素が inventory の中を名前で探したときに、隠れた枠が見つからないように)
             DESTROY_CHILD_BYNAME(root, g.AINV_EQUIP)
         end
+        Another_inventory_fit_height(inventory, false)
         Another_inventory_vanilla_bags(inventory, true)
         g.vlog("another_inventory: バッグ表示に戻した")
         return
     end
+    Another_inventory_fit_height(inventory, true)
     local view = Another_inventory_view(inventory)
     if not view then
+        Another_inventory_fit_height(inventory, false)
         return
     end
     Another_inventory_vanilla_bags(inventory, false)
@@ -277,6 +289,89 @@ function Another_inventory_vanilla_headers(group, show, count)
     return n
 end
 
+-- インベントリの窓をシステムメニューの上まで縮める(on) / 元の高さへ戻す(off)。
+-- 素は開くたび・解像度が変わるたびに INV_FIXED_FIT_ALL で窓を画面の高さいっぱいに戻すので、
+-- 「最後に自分が縮めた高さ」と今の高さが違えば、素が戻したものとみなして測り直す
+function Another_inventory_fit_height(inventory, on)
+    local shrunk, shrunk_h = g.another_inventory_shrunk or 0, g.another_inventory_shrunk_h
+    local h = inventory:GetHeight()
+    local full = (shrunk > 0 and h == shrunk_h) and (h + shrunk) or h
+    local cut = on and Another_inventory_sysmenu_overlap(inventory, full) or 0
+    local target = full - cut
+    if h ~= target then
+        inventory:Resize(inventory:GetWidth(), target)
+        local bg = inventory:GetChild("bg3")
+        if bg then
+            bg:Resize(inventory:GetWidth(), target)
+        end
+    end
+    -- 素の一覧の白い下地(inventoryitemGbox)は縮めても高さが変わらず、下の段の隙間から見えるので隠す
+    local group = inventory:GetChild("inventoryGbox")
+    local inset = group and group:GetChild("inventoryitemGbox")
+    if inset then
+        if cut > 0 then
+            if inset:IsVisible() == 1 then
+                g.another_inventory_inset_hidden = true
+                inset:ShowWindow(0)
+            end
+        elseif g.another_inventory_inset_hidden then
+            g.another_inventory_inset_hidden = nil
+            inset:ShowWindow(1)
+        end
+    end
+    g.another_inventory_shrunk = cut > 0 and cut or nil
+    g.another_inventory_shrunk_h = cut > 0 and target or nil
+    if cut ~= shrunk then
+        g.vlog("another_inventory: 窓の高さ %d → %d(システムメニューのぶん %d 縮める)", h, target, cut)
+    end
+end
+
+-- 窓の下端(高さ full のとき)が、システムメニューのボタンにどれだけ重なっているか。
+-- ボタンはシステムメニューの窓(右下・幅いっぱい)の子で、窓と横に重なるものの上端を見る
+function Another_inventory_sysmenu_overlap(inventory, full)
+    local menu = ui.GetFrame("sysmenu")
+    if not menu or menu:IsVisible() == 0 then
+        return 0
+    end
+    local left = inventory:GetGlobalX()
+    local right = left + inventory:GetWidth()
+    local top, top_name
+    for i = 0, menu:GetChildCount() - 1 do
+        local child = menu:GetChildByIndex(i)
+        if child and child:IsVisible() == 1 and child:GetHeight() > 0 and child:GetHeight() < menu:GetHeight() then
+            local x = child:GetGlobalX()
+            if x + child:GetWidth() > left and x < right then
+                local y = child:GetGlobalY()
+                if not top or y < top then
+                    top, top_name = y, child:GetName()
+                end
+            end
+        end
+    end
+    if not top then
+        return 0
+    end
+    local bottom = inventory:GetGlobalY() + full
+    local cut = math.max(0, math.min(g.AINV_SYSMENU_MAX, bottom - top + g.AINV_SYSMENU_GAP))
+    local sig = string.format("%d/%d/%s", bottom, top, tostring(top_name))
+    if g.another_inventory_sysmenu_logged ~= sig and
+        g.vlog("another_inventory: システムメニューの上端 y=%d(%s) 窓の下端 y=%d → %d 縮める", top, tostring(top_name),
+            bottom, cut) then
+        g.another_inventory_sysmenu_logged = sig
+    end
+    return cut
+end
+
+-- 解像度が変わったとき、素が窓を画面の高さいっぱいに戻すので、一覧を出していれば縮め直す
+function Another_inventory_INV_FIXED_FIT_ALL(frame, msg)
+    local _, fit_msg = g.get_event_args(msg)
+    if fit_msg ~= "CHANGE_RESOLUTION" or not Another_inventory_active() or
+        g.settings.another_inventory.list_mode ~= 1 or not Another_inventory_view_visible() then
+        return
+    end
+    Another_inventory_show(true)
+end
+
 -- 一覧の入れ物を作り、スクロールする一覧(ainv_view)を返す。
 -- 入れ物は素のバッグの枠(invFixedGboxTpl)と同じ幅で、上はバッグのタブの段まで広げる
 function Another_inventory_view(inventory)
@@ -287,7 +382,7 @@ function Another_inventory_view(inventory)
         return nil
     end
     local top = math.min(g.AINV_TOP, tpl:GetY())
-    local w, h = tpl:GetWidth(), tpl:GetY() + tpl:GetHeight() - top
+    local w, h = tpl:GetWidth(), tpl:GetY() + tpl:GetHeight() - top - (g.another_inventory_shrunk or 0)
     local root = group:CreateOrGetControl("groupbox", g.AINV_ROOT, tpl:GetX(), top, w, h)
     AUTO_CAST(root)
     root:SetOffset(tpl:GetX(), top)
