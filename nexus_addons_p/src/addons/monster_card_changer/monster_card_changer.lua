@@ -287,6 +287,10 @@ function Monster_card_changer_hide_preset(frame)
     if not g.monster_card_changer_hidden_pos then
         g.monster_card_changer_hidden_pos = {frame:GetX(), frame:GetY()}
     end
+    -- 素の monstercardpreset.xml は layout_gravity="center center" なので、そのままだと SetOffset は
+    -- 画面中央からの距離として読まれる。控えた GetX/GetY(画面左上からの座標)と基準をそろえるため、
+    -- 隠すときも戻すときも先に左上基準にする(Monster_card_changer_place_preset_frame も左上基準)
+    frame:SetGravity(ui.LEFT, ui.TOP)
     frame:SetOffset(ui.GetClientInitialWidth() + 200, frame:GetY())
     g.vlog("[MCC] CC Helper の自動処理なので窓を画面の外へ出した(元の位置 %d,%d)",
         g.monster_card_changer_hidden_pos[1], g.monster_card_changer_hidden_pos[2])
@@ -299,6 +303,7 @@ function Monster_card_changer_unhide_preset(frame)
     end
     g.monster_card_changer_hidden_pos = nil
     if frame then
+        frame:SetGravity(ui.LEFT, ui.TOP)
         frame:SetOffset(pos[1], pos[2])
         g.vlog("[MCC] 窓を元の位置へ戻した %d,%d", pos[1], pos[2])
     end

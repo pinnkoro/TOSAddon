@@ -74,6 +74,7 @@ function Mini_addons_guild_storage_reload()
     st.running = true
     st.key = week
     st.claimed = 0
+    st.incomplete = false
     if AM_I_LEADER(PARTY_GUILD) == 1 then
         core_g.vlog("mini_addons: 封鎖戦報酬と保管箱 開始(週 %s / ギルド長)", week)
         boruta.RequestBorutaNowWeekNum()
@@ -109,6 +110,7 @@ function Mini_addons_guild_storage_reload_next_week()
         Mini_addons_guild_storage_reload_finish(false)
         return
     end
+    st.known_retry = 0
     boruta.RequestBorutaEndTime(week_num)
     if session.boruta_ranking.IsRewardAcceptedKnown then
         -- 2026-12-25 以降: 受け取り済みはボス(500/501/502)ごとに取り寄せる(素の REQUEST_GUILD_ACTIVITY_BLOCKADE_RANK)
@@ -129,6 +131,7 @@ function Mini_addons_guild_storage_reload_check_week()
     -- 500 ドラグーン / 501 アラクネ姉妹 / 502 バウバス(素の上のタブの並び)
     local targets = {}
     local states = {}
+    local unknown = 0
     local br = session.boruta_ranking
     if br.IsRewardAcceptedKnown then
         -- 新しい素(UPDATE_GUILD_ACTIVITY_BLOCKADE_REWARD_BTN): 分からないボスは送らない。受け取り済みは RewardAccepted ~= 0
@@ -138,6 +141,8 @@ function Mini_addons_guild_storage_reload_check_week()
             states[#states + 1] = string.format("%d:%s", event_type, not known and "不明" or (accepted and "済" or "未"))
             if known and not accepted then
                 targets[#targets + 1] = event_type
+            elseif not known then
+                unknown = unknown + 1
             end
         end
     else
@@ -148,6 +153,20 @@ function Mini_addons_guild_storage_reload_check_week()
         end
     end
     core_g.vlog("mini_addons: 封鎖戦報酬 週 %d 終了=%s 受取 [%s]", week_num, tostring(ended), table.concat(states, " "))
+    -- 受け取り済みかの応答が 1.5 秒で届かなかったボスがあれば、何回か待ち直す。
+    -- それでも分からなければ、その週を「済んだ」と控えない(控えると次の週には見る対象から外れ、取りこぼす)
+    if ended and unknown > 0 then
+        if (st.known_retry or 0) < 3 then
+            st.known_retry = (st.known_retry or 0) + 1
+            core_g.vlog("mini_addons: 封鎖戦報酬 週 %d 受け取り済みか不明が %d 体あるので待ち直す(%d 回目)", week_num,
+                unknown, st.known_retry)
+            ReserveScript("Mini_addons_guild_storage_reload_check_week()", 1.5)
+            return
+        end
+        st.incomplete = true
+        core_g.vlog("{#FF6347}mini_addons: 封鎖戦報酬 週 %d 不明が %d 体残ったので、この週は済みにせず次回やり直す{/}",
+            week_num, unknown)
+    end
     if ended and #targets > 0 then
         -- 少しずつ間を空けて送る
         for i, event_type in ipairs(targets) do
@@ -182,7 +201,12 @@ function Mini_addons_guild_storage_reload_finish(now)
         ui.SysMsg(g.lang == "Japanese" and "{ol}Mini Addons: 封鎖戦の報酬を受け取り、ギルド保管箱を更新しました" or
                       "{ol}Mini Addons: claimed the siege rewards and refreshed the guild storage")
     end
-    g.settings.guild_storage_reload_week = st.key
-    Mini_addons_save_settings()
+    if st.incomplete then
+        -- 受け取り済みか分からないボスが残った週は控えない(次のマップ移動でやり直す)
+        core_g.vlog("mini_addons: 封鎖戦報酬 不明が残ったので週 %s を済みとして控えない", tostring(st.key))
+    else
+        g.settings.guild_storage_reload_week = st.key
+        Mini_addons_save_settings()
+    end
     st.running = false
 end

@@ -21,7 +21,8 @@ function Mini_addons_REPUTATION_SHOP_OPEN()
         end
     end
     if not inventory_accpropinv then
-        g.vlog("{#FF6347}reputation_shop: インベントリにポイントのボタン(%s)が無いので右クリックを付けない{/}",
+        -- mini_addons の g には vlog が無い(core_g のもの)。ここで落とすと上の注意書きの事態になる
+        core_g.vlog("{#FF6347}reputation_shop: インベントリにポイントのボタン(%s)が無いので右クリックを付けない{/}",
             table.concat(REPUTATION_SHOP_ANCHORS, " / "))
         return
     end
