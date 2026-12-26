@@ -393,14 +393,20 @@ end
 function Continue_reinforce_stop_script()
     local goddess_equip_manager = ui.GetFrame('goddess_equip_manager')
     local busy = Continue_reinforce_is_busy(goddess_equip_manager)
+    -- 結果の演出中（ON_SUCCESS / ON_FAILED は届いたが FINISH はまだ）に押されると、結果はもう控えにある。
+    -- reset_loop はそれも消すので、busy のときは控え直す。消したままだと FINISH が result == nil で抜け、
+    -- cancel_pending が残って stop_process（補助剤の選び直し・回数制限の解除）が走らず、
+    -- 次に手で押した 1 回が cancel として止められてしまう
+    local pending_result = g.continue_reinforce.last_result
     Continue_reinforce_reset_loop(goddess_equip_manager)
     if busy then
         -- 飛んでいる 1 回の結果（FINISH）で止める。ここで素の強化欄を作り直すと、受付中の素と食い違う
         g.continue_reinforce.cancel_pending = true
+        g.continue_reinforce.last_result = pending_result
     elseif Continue_reinforce_auto_mat_on() then
         Continue_reinforce_apply_mats(goddess_equip_manager, false)
     end
-    g.vlog("continue_reinforce: Cancel busy=%s", tostring(busy))
+    g.vlog("continue_reinforce: Cancel busy=%s 届いていた結果=%s", tostring(busy), tostring(pending_result))
     ui.SysMsg("{ol}Continuous Reinforcement Cancelled")
 end
 
