@@ -92,7 +92,7 @@ g._nexus_addons_p = {{
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
-    updated = g.VER_NEXT,
+    updated = "2.29.1",
     updated_note_jp = "一覧の右端の列がスクロールバーの下に隠れていたのを直しました",
     updated_note_en = "Fixed the rightmost column of the list being hidden under the scrollbar",
     data = {
@@ -479,7 +479,7 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = g.VER_NEXT,
+    updated = "2.29.1",
     updated_note_jp = "連続使用・ゴミ箱の窓が新しいインベントリに重なっていたので、インベントリの左隣に出すようにしました",
     updated_note_en = "The continuous use and discard windows overlapped the new inventory, so they now open to its left",
     data = {
