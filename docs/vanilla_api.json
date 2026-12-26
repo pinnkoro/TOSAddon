@@ -437,6 +437,7 @@
     "RAID_RECORD_INIT": {"used_by": ["addons/mini_addons/lifecycle/init.lua"], "our_arities": [], "hooked": true, "kind": "client_lua", "params": ["frame"], "defined_in": "raid_record/raid_record.lua"},
     "RAID_TIMER_UPDATE": {"used_by": ["addons/boss_action_monitor/boss_action_monitor.lua"], "our_arities": [], "hooked": true, "kind": "client_lua", "params": ["set_time", "remain_time"], "defined_in": "raid_timer/raid_timer.lua"},
     "REFRESH_COMMON_SKILL_ENCHANT": {"used_by": ["addons/mini_addons/lifecycle/init.lua"], "our_arities": [], "hooked": true, "kind": "client_lua", "params": [], "defined_in": "common_skill_enchant/common_skill_enchant.lua"},
+    "REFRESH_PARTYINFO_TAB": {"used_by": ["addons/mini_addons/lifecycle/init.lua"], "our_arities": [], "hooked": true, "kind": "client_lua", "params": ["partyLeaving"], "defined_in": "partyinfo/partyinfo.lua"},
     "REINFORCE_131014_UPDATE_MORU_COUNT": {"used_by": ["addons/no_check/no_check.lua"], "our_arities": [1], "kind": "client_lua", "params": ["frame"], "defined_in": "reinforce_131014/reinforce_131014.lua"},
     "RELICMANAGER_CLOSE": {"used_by": ["addons/relic_change/relic_change.lua"], "our_arities": [1], "kind": "client_lua", "params": ["frame"], "defined_in": "relicmanager/relicmanager.lua"},
     "RELICMANAGER_SOCKET_UPDATE": {"used_by": ["addons/relic_change/relic_change.lua"], "our_arities": [1], "kind": "client_lua", "params": ["frame"], "defined_in": "relicmanager/relicmanager.lua"},

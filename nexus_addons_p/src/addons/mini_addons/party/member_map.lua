@@ -1,4 +1,35 @@
 -- パーティーメンバーの場所表示
+-- 場所の文字を PT 情報の行へ置く。
+-- 2026-12-25 の作り直しで行(素の controlset "partyinfo"、高さ 78)の並びが変わった。
+-- 以前は行の左上に場所を置き、名前を上へずらして空けていたが、今の名前(name_text)は
+-- 上寄せの y=8 に Lv(lvbox)と横並びで置かれているので、同じずらし方(SetPos(x, -12))だと
+-- 名前が行の外へ出て隠れ、左上の場所の文字も Lv に重なっていた。
+-- 名前は素の位置のまま触らず、場所は HP/SP のゲージ(x=76、下端 y=65)の下の空きへ置く。
+-- 素は描き直すたびに名前の位置を lvbox から決め直す(partyinfo.lua の PARTYINFO_RENDER_MEMBER)。
+g.mini_addons_pt_location_x = 76
+g.mini_addons_pt_location_y = 64
+function Mini_addons_partymember_place_location(row, index, text)
+    -- 以前は名前の末尾に並び順の番号を付けていた(location0 など)。並びが入れ替わると古い番号の文字が
+    -- 残って重なるので、行ごとに 1 つの名前にする
+    for n = 0, 4 do
+        local old = row:GetChild("location" .. n)
+        if old then
+            old:ShowWindow(0)
+        end
+    end
+    local location = row:CreateOrGetControl("richtext", "mini_addons_location", 0, 0, 0, 0)
+    AUTO_CAST(location)
+    location:EnableHitTest(0)
+    if location:GetUserValue("LOCATION_TEXT") ~= text then
+        location:SetUserValue("LOCATION_TEXT", text)
+        location:SetText(text)
+        core_g.vlog("mini_addons: PT の場所 %s %s を x=%d y=%d に置いた (行の高さ %d)", row:GetName(), text,
+            g.mini_addons_pt_location_x, g.mini_addons_pt_location_y, row:GetHeight())
+    end
+    location:SetOffset(g.mini_addons_pt_location_x, g.mini_addons_pt_location_y)
+    location:ShowWindow(1)
+end
+
 function Mini_addons_partymember_get_map()
     if g.settings.pt_info == 0 then
         return
@@ -26,21 +57,8 @@ function Mini_addons_partymember_get_map()
             if map_cls then
                 local party_info_ctrl_set = party_info:GetChild("PTINFO_" .. party_member_info:GetAID())
                 if party_info_ctrl_set then
-                    local location = party_info_ctrl_set:CreateOrGetControl("richtext", "location" .. i, 0, 0, 0, 0)
-                    AUTO_CAST(location)
-                    location:SetText("")
-                    location:SetText(string.format("{s12}{ol}[%s-%d]", map_cls.Name, party_member_info:GetChannel() + 1))
-                    location:Resize(100, 20)
-                    location:SetOffset(10, 0)
-                    location:ShowWindow(1)
-                    local lv_box = party_info_ctrl_set:GetChild("lvbox")
-                    local name_text = party_info_ctrl_set:GetChild("name_text")
-                    if lv_box and name_text then
-                        AUTO_CAST(lv_box)
-                        AUTO_CAST(name_text)
-                        local name_x = lv_box:GetX() + lv_box:GetWidth()
-                        name_text:SetPos(name_x, -12)
-                    end
+                    Mini_addons_partymember_place_location(party_info_ctrl_set, i,
+                        string.format("{s12}{ol}[%s-%d]", map_cls.Name, party_member_info:GetChannel() + 1))
                 end
             end
         end

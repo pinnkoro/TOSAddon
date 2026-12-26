@@ -128,6 +128,11 @@ function Mini_addons_GAME_START_3SEC(frame, msg, str, num)
     if type(PARTYINFO_AVOID_BUFF_OVERLAP) == "function" then
         g.setup_hook(Mini_addons_PARTYINFO_AVOID_BUFF_OVERLAP, "PARTYINFO_AVOID_BUFF_OVERLAP")
     end
+    -- 素の REFRESH_PARTYINFO_TAB が末尾で落ちても PT 情報の組み立てを止めない(party/party_info.lua)。
+    -- 設定には関わらず掛ける(落ちると PT 情報が空になるため。成功したときは素そのまま)
+    if type(REFRESH_PARTYINFO_TAB) == "function" then
+        g.setup_hook(Mini_addons_REFRESH_PARTYINFO_TAB, "REFRESH_PARTYINFO_TAB")
+    end
     -- チャンネルのズレを直す
     g.setup_hook(Mini_addons_UPDATE_CURRENT_CHANNEL_TRAFFIC, "UPDATE_CURRENT_CHANNEL_TRAFFIC")
     -- インベントリイコル検索

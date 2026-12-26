@@ -201,7 +201,10 @@ local MAIN_FRAME_SETTINGS = {{
     name = "pt_info",
     text_jp = "PT情報にメンバーの場所追加",
     text_kr = "PT 정보에 멤버 위치를 추가했습니다",
-    text_en = "Added member locations to PT information"
+    text_en = "Added member locations to PT information",
+    updated = core_g.VER_NEXT,
+    updated_note_jp = "2026-12-25 のゲームのアップデート後、ON にすると名前が隠れ、場所の文字が Lv に重なっていたのを直しました。場所は HP ゲージの下に出します",
+    updated_note_en = "Fixed names being hidden and the location overlapping the level when ON after the 2026-12-25 update. The location now shows below the HP gauge"
 }, {
     name = "chat_new_btn",
     text_jp = "チャット入力フレームにボタン追加",
