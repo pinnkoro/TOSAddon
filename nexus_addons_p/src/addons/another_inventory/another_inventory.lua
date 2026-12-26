@@ -1,0 +1,497 @@
+-- another_inventory ここから
+--
+-- インベントリを「カテゴリの見出し付きの一覧」で、スクロールだけで全部見られるようにする。
+-- タイトル帯のボタンで、素のバッグ表示と切り替える(Issue #301)。
+--
+-- 2026-12-25 のパッチでインベントリはバッグ型(バッグ 10 × 200 枠。素の inventory.lua の INV_FIXED_*)に
+-- なり、品物を探すにはバッグのタブを 1 つずつ開く必要がある。素の検索も「合わない枠を薄くする」だけで、
+-- 他のバッグの中は見えない。
+--
+-- しくみ:
+--   * 素のバッグ表示はそのまま残し、その上(inventoryGbox の中、素の invFixedGboxTpl と同じ位置)に
+--     自前のスクロールする groupbox を重ねる。**素の枠や並びには一切手を入れない**(切り替えで戻せる)。
+--   * 分類は素のフィルタと同じ INV_GET_ITEM_TAG(shared.ipf/script/inventory_item_tags.lua)。
+--     大見出し = タグ、小見出し = 小分類。並びと見出しの名前は Another Warehouse と同じもの
+--     (g.AWH_TAG_DETAILS / Another_warehouse_tag_label)を使う。
+--   * 枠の中身は素のインベントリと同じ関数で作る(UPDATE_INVENTORY_SLOT / INV_ICON_SETINFO)。
+--     右クリックでの使用・装備、ツールチップ、ほかの窓へのドラッグは素の枠と同じ経路を通る。
+--   * 一覧の中での並べ替え(枠どうしのドラッグ)はしない。素の INVENTORY_ON_DROP は
+--     「素のバッグの枠でない所から来た品物」を装備欄からのドラッグとみなして item.UnEquip を呼ぶので、
+--     一覧の枠から一覧へ落としたものは自前の受け口(Another_inventory_on_drop)で止める。
+--   * 素の検索(SEARCH_CAP)に合わない品物は、一覧では薄くせずに出さない。
+
+-- 一覧の窓の部品の名前(inventory の子)
+g.AINV_BTN = "ainv_toggle_btn"
+g.AINV_VIEW = "ainv_view"
+-- 見出しの高さ・字下げ
+g.AINV_HEADER_H = 30
+g.AINV_SUB_HEADER_H = 26
+g.AINV_INDENT = 12
+g.AINV_GAP = 6
+-- 一覧の作り直しを待つ時間(秒)。品物が続けて動くときに 1 回にまとめる
+g.AINV_REFRESH_DELAY = 0.2
+
+function another_inventory_on_init()
+    local inventory = ui.GetFrame("inventory")
+    if not inventory then
+        return
+    end
+    g.another_inventory_touched = true
+    local btn = inventory:CreateOrGetControl("button", g.AINV_BTN, 0, 0, 30, 30)
+    AUTO_CAST(btn)
+    btn:SetSkinName("test_pvp_btn")
+    btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_toggle")
+    Another_inventory_update_button()
+    g.inventory_toolbar_layout()
+    -- 品物が動いたら一覧を作り直す(一覧を出しているときだけ)
+    for _, msg in ipairs({"INV_ITEM_ADD", "INV_ITEM_REMOVE", "INV_ITEM_POST_REMOVE", "INV_ITEM_CHANGE_COUNT",
+                          "INV_ITEM_LIST_GET", "ITEM_PROP_UPDATE", "UPDATE_LOCK_STATE", "EQUIP_ITEM_LIST_GET"}) do
+        g.register_msg(msg, "Another_inventory_on_item_msg")
+    end
+    -- 素の検索・フィルタを掛け直したら、一覧も絞り直す
+    g.setup_hook_and_event(g.addon, "INV_FIXED_APPLY_FILTER", "Another_inventory_INV_FIXED_APPLY_FILTER", true)
+    -- バッグのタブを押したら、素のバッグ表示へ戻す(一覧の下に隠れたバッグが切り替わるだけに見えないように)
+    g.setup_hook_and_event(g.addon, "INV_FIXED_NAMED_TAB_SELECT", "Another_inventory_INV_FIXED_NAMED_TAB_SELECT",
+        true)
+    g.setup_hook_and_event(g.addon, "INVENTORY_OPEN", "Another_inventory_INVENTORY_OPEN", true)
+    if g.settings.another_inventory.list_mode == 1 and inventory:IsVisible() == 1 then
+        Another_inventory_show(true)
+    end
+end
+
+-- OFF のとき。**一度も ON にしていない利用者にも 1 回呼ばれる**ので、自分で作った印が無ければ何もしない
+function another_inventory_on_teardown()
+    if not g.another_inventory_touched then
+        return
+    end
+    g.another_inventory_touched = nil
+    local inventory = ui.GetFrame("inventory")
+    if not inventory then
+        return
+    end
+    DESTROY_CHILD_BYNAME(inventory, g.AINV_BTN)
+    local group = inventory:GetChild("inventoryGbox")
+    if group then
+        DESTROY_CHILD_BYNAME(group, g.AINV_VIEW)
+    end
+    g.inventory_toolbar_layout()
+    g.vlog("another_inventory: OFF にしたので一覧とボタンを外した")
+end
+
+function Another_inventory_active()
+    return g.settings.another_inventory and g.settings.another_inventory.use == 1
+end
+
+function Another_inventory_update_button()
+    local inventory = ui.GetFrame("inventory")
+    local btn = inventory and inventory:GetChild(g.AINV_BTN)
+    if not btn then
+        return
+    end
+    local on = g.settings.another_inventory.list_mode == 1
+    btn:SetText(on and "{img js_icon_list 24 24}" or "{img js_icon_list 22 22}")
+    btn:SetColorTone(on and "FFFFFFFF" or "FFAAAAAA")
+    btn:SetTextTooltip(g.lang == "Japanese" and
+                           ("{ol}[Another Inventory]{nl}" ..
+                               (on and "クリック: バッグ表示に戻す" or "クリック: カテゴリ別の一覧で表示")) or
+                           ("{ol}[Another Inventory]{nl}" ..
+                               (on and "Click: back to the bag view" or "Click: show as a category list")))
+end
+
+function Another_inventory_toggle()
+    if not Another_inventory_active() then
+        return
+    end
+    Another_inventory_show(g.settings.another_inventory.list_mode ~= 1)
+end
+
+-- 一覧を出す / 消す。出し入れの状態は設定に残す(次に開いたときも同じ表示にする)
+function Another_inventory_show(on)
+    local inventory = ui.GetFrame("inventory")
+    if not inventory then
+        return
+    end
+    local mode = on and 1 or 0
+    if g.settings.another_inventory.list_mode ~= mode then
+        g.settings.another_inventory.list_mode = mode
+        _nexus_addons_p_save_settings()
+    end
+    Another_inventory_update_button()
+    local group = inventory:GetChild("inventoryGbox")
+    if not group then
+        return
+    end
+    if not on then
+        local view = group:GetChild(g.AINV_VIEW)
+        if view then
+            view:ShowWindow(0)
+        end
+        g.vlog("another_inventory: バッグ表示に戻した")
+        return
+    end
+    local view = Another_inventory_view(inventory)
+    if not view then
+        return
+    end
+    view:ShowWindow(1)
+    Another_inventory_build(view, true)
+end
+
+-- 一覧の groupbox。素のバッグの枠(invFixedGboxTpl)と同じ位置・大きさで、素の枠の上に重ねる
+function Another_inventory_view(inventory)
+    local group = inventory:GetChild("inventoryGbox")
+    local tpl = group and GET_CHILD_RECURSIVELY(group, "invFixedGboxTpl")
+    if not tpl then
+        g.vlog("{#FF6347}another_inventory: 素の invFixedGboxTpl が無いので一覧を出せない(インベントリの作りが変わった?){/}")
+        return nil
+    end
+    local view = group:CreateOrGetControl("groupbox", g.AINV_VIEW, tpl:GetX(), tpl:GetY(), tpl:GetWidth(),
+        tpl:GetHeight())
+    AUTO_CAST(view)
+    view:SetOffset(tpl:GetX(), tpl:GetY())
+    view:Resize(tpl:GetWidth(), tpl:GetHeight())
+    view:SetSkinName("bgld_material_inset")
+    view:EnableHitTest(1)
+    view:EnableScrollBar(1)
+    view:SetScrollBarSkinName("tos_renewal_vscroll")
+    view:SetEventScript(ui.DROP, "Another_inventory_on_drop")
+    return view
+end
+
+function Another_inventory_view_visible()
+    local inventory = ui.GetFrame("inventory")
+    if not inventory or inventory:IsVisible() == 0 then
+        return nil
+    end
+    local group = inventory:GetChild("inventoryGbox")
+    local view = group and group:GetChild(g.AINV_VIEW)
+    if view and view:IsVisible() == 1 then
+        AUTO_CAST(view)
+        return view
+    end
+    return nil
+end
+
+-- 品物 → (タグ, 小分類)。素のインベントリで描かない品物(シルバー・隠し品)は nil
+function Another_inventory_classify(item_cls)
+    if item_cls == nil then
+        return nil
+    end
+    if type(INV_IS_HIDDEN_ITEM) == "function" and INV_IS_HIDDEN_ITEM(item_cls) then
+        return nil
+    end
+    if type(INV_GET_ITEM_TAG) ~= "function" then
+        return "Other", nil
+    end
+    local tag, detail = INV_GET_ITEM_TAG(item_cls)
+    return tag or "Other", detail
+end
+
+function Another_inventory_label(key)
+    if type(Another_warehouse_tag_label) == "function" then
+        return Another_warehouse_tag_label(key)
+    end
+    return tostring(key)
+end
+
+function Another_inventory_detail_order(tag, detail)
+    local list = (g.AWH_TAG_DETAILS or {})[tag] or {}
+    for i, known in ipairs(list) do
+        if known == detail then
+            return i
+        end
+    end
+    return #list + 1
+end
+
+-- 大見出しの並び = 素のフィルタの並び(INV_GET_ITEM_TAGS)。どれにも当たらないものは末尾の「その他」
+function Another_inventory_tag_order()
+    local order = {}
+    if type(INV_GET_ITEM_TAGS) == "function" then
+        for _, tag in ipairs(INV_GET_ITEM_TAGS()) do
+            order[#order + 1] = tag
+        end
+    end
+    order[#order + 1] = "Other"
+    return order
+end
+
+function Another_inventory_search_cap(inventory)
+    local cap = inventory:GetUserValue("SEARCH_CAP")
+    if cap == nil or cap == "None" then
+        return ""
+    end
+    return string.lower(cap)
+end
+
+function Another_inventory_item_name(item_cls)
+    local name = item_cls.Name
+    if dictionary and dictionary.ReplaceDicIDInCompStr then
+        name = dictionary.ReplaceDicIDInCompStr(name)
+    end
+    return string.lower(tostring(name))
+end
+
+-- 並び: 等級の高い順 → レベルの高い順 → 名前 → ClassID → 枠の番号(素の整理の並びに近い形)
+function Another_inventory_before(a, b)
+    if a.grade ~= b.grade then
+        return a.grade > b.grade
+    elseif a.level ~= b.level then
+        return a.level > b.level
+    elseif a.name ~= b.name then
+        return a.name < b.name
+    elseif a.class_id ~= b.class_id then
+        return a.class_id < b.class_id
+    end
+    return a.index < b.index
+end
+
+-- 見出しの行。押すと畳む / 開く(key は設定の collapsed のキー)
+function Another_inventory_header(view, name, y, x, w, h, text, key, collapsed, font_size)
+    local btn = view:CreateOrGetControl("button", name, x, y, w, h)
+    AUTO_CAST(btn)
+    btn:SetSkinName("None")
+    btn:SetTextAlign("left", "center")
+    btn:SetText(string.format("{@st42b}{s%d}%s %s{/}{/}", font_size, collapsed and "+" or "-", text))
+    btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_header_click")
+    btn:SetEventScriptArgString(ui.LBUTTONUP, key)
+    btn:SetTextTooltip(g.lang == "Japanese" and "{ol}クリックで畳む / 開く" or "{ol}Click to collapse / expand")
+    return btn
+end
+
+function Another_inventory_header_click(frame, ctrl, key, num)
+    local collapsed = g.settings.another_inventory.collapsed
+    if type(collapsed) ~= "table" then
+        collapsed = {}
+        g.settings.another_inventory.collapsed = collapsed
+    end
+    collapsed[key] = (not collapsed[key]) or nil
+    _nexus_addons_p_save_settings()
+    local view = Another_inventory_view_visible()
+    if view then
+        Another_inventory_build(view, false)
+    end
+end
+
+-- 一覧を作り直す。to_top = true なら先頭へ、false なら今のスクロール位置を残す
+function Another_inventory_build(view, to_top)
+    local inventory = ui.GetFrame("inventory")
+    local scroll = to_top and 0 or view:GetScrollCurPos()
+    view:RemoveAllChild()
+    local cap = Another_inventory_search_cap(inventory)
+    local collapsed = g.settings.another_inventory.collapsed
+    if type(collapsed) ~= "table" then
+        collapsed = {}
+    end
+    -- 品物を集める
+    local groups = {}
+    local total, shown = 0, 0
+    local inv_list = session.GetInvItemList()
+    local guids = inv_list:GetGuidList()
+    for i = 0, guids:Count() - 1 do
+        local inv_item = inv_list:GetItemByGuid(guids:Get(i))
+        if inv_item ~= nil and inv_item.count > 0 then
+            local obj = inv_item:GetObject()
+            local item_cls = obj and GetIES(obj)
+            local tag, detail = Another_inventory_classify(item_cls)
+            if tag then
+                total = total + 1
+                local name = Another_inventory_item_name(item_cls)
+                if cap == "" or string.find(name, cap, 1, true) then
+                    shown = shown + 1
+                    local group = groups[tag]
+                    if not group then
+                        group = {
+                            count = 0,
+                            details = {}
+                        }
+                        groups[tag] = group
+                    end
+                    local dkey = detail or false
+                    local list = group.details[dkey]
+                    if not list then
+                        list = {}
+                        group.details[dkey] = list
+                    end
+                    list[#list + 1] = {
+                        item = inv_item,
+                        cls = item_cls,
+                        grade = tonumber(TryGetProp(item_cls, "ItemGrade", 0)) or 0,
+                        level = tonumber(TryGetProp(item_cls, "UseLv", 0)) or 0,
+                        name = name,
+                        class_id = item_cls.ClassID,
+                        index = inv_item.invIndex or 0
+                    }
+                    group.count = group.count + 1
+                end
+            end
+        end
+    end
+    -- 並べる
+    local slot_size = tonumber(inventory:GetUserConfig("TREE_SLOT_SIZE")) or 60
+    local cols = tonumber(inventory:GetUserConfig("TREE_COL_COUNT")) or 10
+    local spc = 3
+    local width = view:GetWidth() - 20
+    local y = 4
+    local slotsets = 0
+    for _, tag in ipairs(Another_inventory_tag_order()) do
+        local group = groups[tag]
+        if group then
+            local is_collapsed = collapsed[tag] == true
+            Another_inventory_header(view, "ainv_h_" .. tag, y, 4, width, g.AINV_HEADER_H,
+                string.format("%s (%d)", Another_inventory_label(tag), group.count), tag, is_collapsed, 18)
+            y = y + g.AINV_HEADER_H
+            if not is_collapsed then
+                local details = {}
+                for dkey, _ in pairs(group.details) do
+                    details[#details + 1] = dkey
+                end
+                table.sort(details, function(a, b)
+                    local oa = a and Another_inventory_detail_order(tag, a) or 0
+                    local ob = b and Another_inventory_detail_order(tag, b) or 0
+                    if oa ~= ob then
+                        return oa < ob
+                    end
+                    return tostring(a) < tostring(b)
+                end)
+                for _, dkey in ipairs(details) do
+                    local list = group.details[dkey]
+                    table.sort(list, Another_inventory_before)
+                    local sub_key = tag .. "/" .. tostring(dkey or "None")
+                    local sub_collapsed = false
+                    -- 小分類の無いタグ(入場券・コインなど)は、同じ名前の見出しを 2 段続けて出さない
+                    if dkey then
+                        sub_collapsed = collapsed[sub_key] == true
+                        Another_inventory_header(view, "ainv_sh_" .. tag .. "_" .. dkey, y, 4 + g.AINV_INDENT,
+                            width - g.AINV_INDENT, g.AINV_SUB_HEADER_H,
+                            string.format("%s (%d)", Another_inventory_label(dkey), #list), sub_key, sub_collapsed, 16)
+                        y = y + g.AINV_SUB_HEADER_H
+                    end
+                    if not sub_collapsed then
+                        local slotset = Another_inventory_make_slotset(view, "ainv_ss_" .. tag .. "_" ..
+                                                                         tostring(dkey or "None"), 4 + g.AINV_INDENT,
+                            y, slot_size, cols, spc, #list)
+                        for i, entry in ipairs(list) do
+                            Another_inventory_fill_slot(inventory, slotset:GetSlotByIndex(i - 1), entry.item, entry.cls)
+                        end
+                        slotsets = slotsets + 1
+                        local rows = math.ceil(#list / cols)
+                        y = y + rows * (slot_size + spc) - spc + g.AINV_GAP
+                    end
+                end
+            end
+            y = y + g.AINV_GAP
+        end
+    end
+    if shown == 0 then
+        local empty = view:CreateOrGetControl("richtext", "ainv_empty", 10, 10, width, 30)
+        empty:SetText(g.lang == "Japanese" and "{@st42b}{s16}合う品物がありません{/}{/}" or
+                          "{@st42b}{s16}No matching items{/}{/}")
+    end
+    view:SetScrollPos(scroll)
+    view:InvalidateScrollBar()
+    -- 判断材料: 一覧が空や欠けに見えるとき、分類で落ちたのか、検索で絞られたのかを分けるため。
+    -- 品物が動くたびに走るので、件数が変わったときだけ出す
+    local log_key = string.format("%d/%d/%s/%d", total, shown, cap, slotsets)
+    if g.another_inventory_last_log ~= log_key then
+        g.another_inventory_last_log = log_key
+        g.vlog("another_inventory: 一覧 全 %d 件 表示 %d 件 検索=%q 枠の組 %d 高さ %d", total, shown, cap, slotsets, y)
+    end
+end
+
+function Another_inventory_make_slotset(view, name, x, y, slot_size, cols, spc, count)
+    local slotset = view:CreateOrGetControl("slotset", name, x, y, 0, 0)
+    AUTO_CAST(slotset)
+    slotset:RemoveAllChild()
+    slotset:EnablePop(1)
+    slotset:EnableDrag(1)
+    slotset:EnableDrop(1)
+    slotset:SetMaxSelectionCount(999)
+    slotset:SetSlotSize(slot_size, slot_size)
+    slotset:SetColRow(cols, math.max(1, math.ceil(count / cols)))
+    slotset:SetSpc(spc, spc)
+    slotset:SetSkinName("invenslot")
+    slotset:EnableSelection(0)
+    slotset:CreateSlots()
+    for i = 0, slotset:GetSlotCount() - 1 do
+        slotset:GetSlotByIndex(i):ShowWindow(i < count and 1 or 0)
+    end
+    return slotset
+end
+
+-- 枠の中身は素のインベントリと同じ関数で作る(素の _INV_FIXED_FILL_SLOT と同じ 2 本)。
+-- 落とし先だけは自前の受け口へ差し替える(冒頭のコメント)
+function Another_inventory_fill_slot(inventory, slot, inv_item, item_cls)
+    if not slot then
+        return
+    end
+    AUTO_CAST(slot)
+    slot:SetSkinName("invenslot")
+    UPDATE_INVENTORY_SLOT(slot, inv_item, item_cls)
+    INV_ICON_SETINFO(inventory, slot, inv_item)
+    slot:SetEventScript(ui.DROP, "Another_inventory_on_drop")
+end
+
+-- 一覧への落とし先。インベントリの中から来たもの(一覧の枠・素のバッグの枠)は何もしない。
+-- それ以外(装備欄・チーム倉庫・倉庫など)は素の INVENTORY_ON_DROP へ渡す。そのとき落とし先は
+-- 一覧の groupbox にする(素は「枠でない所に落とした」とみなし、倉庫からは今のバッグへ入れる)
+function Another_inventory_on_drop(frame, ctrl, str, num)
+    local lift = ui.GetLiftIcon()
+    if not lift then
+        return
+    end
+    local from = lift:GetTopParentFrame()
+    if from and from:GetName() == "inventory" then
+        g.vlog("another_inventory: 一覧の中では並べ替えない(素のバッグ表示で動かしてください)")
+        return
+    end
+    local view = Another_inventory_view_visible()
+    INVENTORY_ON_DROP(frame, view or ctrl, str, num)
+end
+
+function Another_inventory_on_item_msg(frame, msg, str, num)
+    Another_inventory_request_refresh(msg)
+end
+
+function Another_inventory_INV_FIXED_APPLY_FILTER()
+    Another_inventory_request_refresh("filter")
+end
+
+function Another_inventory_INV_FIXED_NAMED_TAB_SELECT()
+    if not Another_inventory_active() or g.settings.another_inventory.list_mode ~= 1 then
+        return
+    end
+    Another_inventory_show(false)
+end
+
+function Another_inventory_INVENTORY_OPEN()
+    if not Another_inventory_active() then
+        return
+    end
+    Another_inventory_update_button()
+    if g.settings.another_inventory.list_mode == 1 then
+        Another_inventory_show(true)
+    end
+end
+
+-- 品物が続けて動くときに 1 回にまとめる
+function Another_inventory_request_refresh(reason)
+    if not Another_inventory_active() or g.settings.another_inventory.list_mode ~= 1 then
+        return
+    end
+    local view = Another_inventory_view_visible()
+    if not view then
+        return
+    end
+    view:StopUpdateScript("Another_inventory_refresh")
+    view:RunUpdateScript("Another_inventory_refresh", g.AINV_REFRESH_DELAY)
+end
+
+function Another_inventory_refresh(view)
+    local visible = Another_inventory_view_visible()
+    if visible then
+        Another_inventory_build(visible, false)
+    end
+    return 0
+end
+-- another_inventory ここまで

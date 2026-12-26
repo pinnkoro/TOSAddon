@@ -1915,6 +1915,7 @@ end
 -- 並びは g.INV_TOOLBAR_ORDER の順(左から)。在って見えているものだけを詰める。
 -- **ここに名前を足し忘れたボタンは並べ直されない**(作った座標のまま残る)。
 g.INV_TOOLBAR_ORDER = {
+    "ainv_toggle_btn", -- another_inventory(g.AINV_BTN)
     "mcc", -- monster_card_changer
     "cch_setting", "cch_in_btn", "cch_out_btn", -- cc_helper
     "job_change_helper_toggle", -- job_change_helper

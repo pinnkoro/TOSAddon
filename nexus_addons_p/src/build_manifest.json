@@ -22,6 +22,7 @@
       "addons/continue_reinforce/continue_reinforce.lua",
       "addons/pick_item_tracker/pick_item_tracker.lua",
       "addons/another_warehouse/another_warehouse.lua",
+      "addons/another_inventory/another_inventory.lua",
       "addons/sub_map/sub_map.lua",
       "addons/battle_ritual/battle_ritual.lua",
       "addons/other_character_skill_list/other_character_skill_list.lua",
@@ -172,7 +173,7 @@
     ]
   },
   "sha256": {
-    "_nexus_addons_p.lua": "de8c6c9e7d0258cca14519b2d723720a91db60a3e904ca99ff590c8b24d86111",
+    "_nexus_addons_p.lua": "4178201791bfab7e8e61dda89575ca88006df5969d7e73b796b39dd9bd04acda",
     "_icor_planner.lua": "89d9dd3babe862270623a0df5d59ed5b0009ae393a351e8d584f09fad46d76cd",
     "_guild_storage_list.lua": "23252bcb2a7e1f01a7a919fa75148c55fb6579f01c234281fd73e3564fae0b39"
   },
