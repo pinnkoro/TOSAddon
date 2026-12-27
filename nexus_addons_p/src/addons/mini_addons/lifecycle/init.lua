@@ -68,10 +68,6 @@ function Mini_addons_GAME_START(frame, msg, str, num)
     -- ここで落ちると呼び出し元(補完実行)の残りが走らないため、必ず nil を見る。
     local cupole_external_addon = ui.GetFrame("cupole_external_addon")
     if cupole_external_addon then
-        -- A reused frame must not restore a hide from the previous map.
-        if cupole_external_addon:GetUserValue("MINI_ADDONS_P_HIDDEN") == "1" then
-            cupole_external_addon:SetUserValue("MINI_ADDONS_P_HIDDEN", "0")
-        end
         cupole_external_addon:SetEventScript(ui.LBUTTONUP, "Mini_addons_cupole_portion_frame_save")
     else
         core_g.vlog("mini_addons: cupole_external_addon が無いので飛ばす")

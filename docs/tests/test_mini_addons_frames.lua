@@ -129,16 +129,26 @@ release("26", false, 0, 0)
 release("26", true, nil, 0)
 release("26", true, "error", 0)
 
--- A reused frame starts a new map without the previous restore request.
-cup, box, party = create_frames()
-tick(1)
+-- Simulate a map change where the client reuses the hidden frame without showing it.
 mini.get_frame = function() return {RunUpdateScript = noop} end
 mini.setup_hook, core.register_msg = noop, noop
 Mini_addons_ON_UPDATE_QUESTINFOSET_2, Mini_addons_quest_update = noop, noop
-cup.SetEventScript = noop
-Mini_addons_GAME_START()
-tick(0)
-assert(cup.visible == 0 and cup:GetUserValue("MINI_ADDONS_P_HIDDEN") == "0")
+local function release_after_map_change(index, expected)
+    cup, box, party = create_frames()
+    cup.SetEventScript = noop
+    main = "26"
+    tick(1)
+    main = index
+    Mini_addons_GAME_START()
+    tick(1)
+    assert(cup.visible == 0 and cup.writes == 1)
+    tick(0)
+    assert(cup.visible == expected and cup.writes == 1 + expected)
+    assert(cup:GetUserValue("MINI_ADDONS_P_HIDDEN") == "0")
+    check_off()
+end
+release_after_map_change("29", 0)
+release_after_map_change("26", 1)
 
 -- Restore only once, keeping the height calculated by the client.
 cup, box, party = create_frames()
