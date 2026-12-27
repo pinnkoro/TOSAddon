@@ -32,6 +32,8 @@
 g.continue_reinforce = {
     use = true,
     rf_count = 0,
+    target_lv = 0, -- 目標の強化値。0 は指定なし（成功したら止まる）
+    selections = {}, -- 直前の強化で使った補助剤 { [GUID] = 個数 }
     limit_clear = false,
     is_first = false,
     delay = 0.1,
@@ -56,6 +58,9 @@ function continue_reinforce_on_init()
         "Continue_reinforce_GODDESS_MGR_REFORGE_ITEM_REMOVE", true)
     g.setup_hook_and_event(g.addon, "GODDESS_MGR_REFORGE_TAB_CHANGE",
         "Continue_reinforce_GODDESS_MGR_REFORGE_TAB_CHANGE", true)
+    -- 要求を出した時点の補助剤の選択を控える（成功すると素が選択を空に戻すため）
+    g.setup_hook_and_event(g.addon, "_GODDESS_MGR_REFORGE_REINFORCE_EXEC",
+        "Continue_reinforce__GODDESS_MGR_REFORGE_REINFORCE_EXEC", true)
     -- 結果の受け取りと「1 回が終わった」合図（冒頭のコメント）
     g.setup_hook_and_event(g.addon, "ON_SUCCESS_REFORGE_REINFORCE_EXEC",
         "Continue_reinforce_ON_SUCCESS_REFORGE_REINFORCE_EXEC", true)
@@ -147,27 +152,31 @@ function Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
     cancel:SetSkinName("test_red_button")
     cancel:SetText("{@st41b}{s16}Cancel")
 
-    local gbox = parent:CreateOrGetControl("groupbox", "continue_reinforce_gbox", 300, 486, 310, 60)
+    -- 素の罫線が y=490 あたりを横切るので、その下から ref_reinforce_bg の下端（548）までに 2 段で収める。
+    --   上段: 回数制限 [欄] clear [到達時にクリア]          normal  Premium
+    --   下段: 1 2 3 4 5 10 15 20 25 30（回数制限）          目標強化値 [欄]
+    -- 見出しの幅は日本語（s14 で 1 文字約 14）で決めてある。英語は短い語にして、詳しくはツールチップに書く
+    local gbox = parent:CreateOrGetControl("groupbox", "continue_reinforce_gbox", 300, 493, 405, 55)
     AUTO_CAST(gbox)
     gbox:SetSkinName("None")
     gbox:RunUpdateScript("Continue_reinforce_run_update_script", 0.5)
     g.continue_reinforce.inv_tbl = {}
     gbox:SetUserValue("IESID", "None")
-    local clear = gbox:CreateOrGetControl("button", "clear", 0, 0, 60, 28)
+    local clear = gbox:CreateOrGetControl("button", "clear", 112, 0, 54, 26)
     AUTO_CAST(clear)
     clear:SetText("{ol}clear")
     clear:SetSkinName("test_red_button")
     clear:SetTextTooltip(g.lang == "Japanese" and "{ol}強化回数制限をクリアーします" or
                              "{ol}Clear the reinforcement count limit")
     clear:SetEventScript(ui.LBUTTONUP, "Continue_reinforce_setting_change")
-    local normal = gbox:CreateOrGetControl("button", "normal", 62, 0, 60, 28)
+    local normal = gbox:CreateOrGetControl("button", "normal", 283, 0, 60, 26)
     AUTO_CAST(normal)
     normal:SetText("{ol}{s13}normal")
     normal:SetSkinName("relic_btn_purple")
     normal:SetTextTooltip(g.lang == "Japanese" and "{ol}強化補助剤をセットします" or
                               "{ol}Set the reinforcement aid")
     normal:SetEventScript(ui.LBUTTONUP, "Continue_reinforce_mat_select")
-    local premium = gbox:CreateOrGetControl("button", "premium", 124, 0, 60, 28)
+    local premium = gbox:CreateOrGetControl("button", "premium", 345, 0, 60, 26)
     AUTO_CAST(premium)
     premium:SetText("{ol}{s10}Premium")
     premium:SetSkinName("baseyellow_btn")
@@ -177,7 +186,7 @@ function Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
     -- 数字ボタンは 1〜5, 10, 15, 20, 25, 30 を 1 列に並べる（下段の高さが 60 しか無いため）
     local text = 1
     for i = 0, 9 do
-        local number = gbox:CreateOrGetControl("button", "number" .. i, 30 * i, 32, 30, 26)
+        local number = gbox:CreateOrGetControl("button", "number" .. i, 27 * i, 28, 27, 26)
         AUTO_CAST(number)
         number:SetEventScript(ui.LBUTTONDOWN, "Continue_reinforce_count_input")
         number:SetEventScriptArgNumber(ui.LBUTTONDOWN, text)
@@ -188,7 +197,7 @@ function Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
             text = text + 1
         end
     end
-    local clear_toggle = gbox:CreateOrGetControl('picture', "clear_toggle", 190, 0, 50, 28)
+    local clear_toggle = gbox:CreateOrGetControl('picture', "clear_toggle", 170, 0, 48, 26)
     AUTO_CAST(clear_toggle)
     clear_toggle:SetImage(g.continue_reinforce.limit_clear and "test_com_ability_on" or "test_com_ability_off")
     clear_toggle:SetEnableStretch(1)
@@ -196,7 +205,11 @@ function Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
     clear_toggle:SetTextTooltip(g.lang == "Japanese" and "{ol}ON/回数制限到達時に制限をクリアーします" or
                                     "{ol}upon reaching the limit")
     clear_toggle:SetEventScript(ui.LBUTTONUP, "Continue_reinforce_setting_change")
-    local count_edit = gbox:CreateOrGetControl('edit', 'count_edit', 245, 0, 55, 28)
+    local count_text = gbox:CreateOrGetControl("richtext", "count_text", 0, 4, 60, 22)
+    AUTO_CAST(count_text)
+    count_text:SetText(g.lang == "Japanese" and "{ol}{s14}回数制限" or "{ol}{s14}Tries")
+    count_text:EnableHitTest(0)
+    local count_edit = gbox:CreateOrGetControl('edit', 'count_edit', 62, 0, 46, 26)
     AUTO_CAST(count_edit)
     count_edit:SetFontName("white_16_ol")
     count_edit:SetTextAlign("center", "center")
@@ -205,6 +218,21 @@ function Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
     count_edit:SetMaxLen(2)
     count_edit:SetTypingScp("Continue_reinforce_count_input")
     count_edit:SetTextTooltip(g.lang == "Japanese" and "{ol}強化回数制限" or "{ol}Continuous Reinforcement Limit")
+    local target_text = gbox:CreateOrGetControl("richtext", "target_text", 283, 32, 74, 22)
+    AUTO_CAST(target_text)
+    target_text:SetText(g.lang == "Japanese" and "{ol}{s14}目標強化値" or "{ol}{s14}Target")
+    target_text:EnableHitTest(0)
+    local target_edit = gbox:CreateOrGetControl('edit', 'target_edit', 359, 28, 46, 26)
+    AUTO_CAST(target_edit)
+    target_edit:SetFontName("white_16_ol")
+    target_edit:SetTextAlign("center", "center")
+    target_edit:SetText(g.continue_reinforce.target_lv ~= 0 and "{ol}" .. g.continue_reinforce.target_lv or "")
+    target_edit:SetNumberMode(0)
+    target_edit:SetMaxLen(2)
+    target_edit:SetTypingScp("Continue_reinforce_target_input")
+    target_edit:SetTextTooltip(g.lang == "Japanese" and
+                                   "{ol}目標の強化値{nl}成功しても、この強化値になるまで強化を続けます{nl}空欄なら 1 回成功した時点で止まります{nl}回数制限も指定していれば、成功と失敗を合わせた回数で先に止まります" or
+                                   "{ol}Target reinforcement level{nl}Keeps reinforcing after a success until this level is reached{nl}Leave empty to stop at the first success{nl}The count limit, if set, still applies to all attempts in total")
 end
 
 function Continue_reinforce_setting_change(frame, ctrl)
@@ -253,6 +281,28 @@ function Continue_reinforce_count_input(parent, ctrl, str, num)
     ctrl:RunUpdateScript("Continue_reinforce_save_settings_reserve", 0.5)
 end
 
+-- 目標の強化値の入力。打っている途中で欄を作り直すとフォーカスが外れるので、パネルは作り直さない
+function Continue_reinforce_target_input(parent, ctrl)
+    local number_text = string.gsub(ctrl:GetText(), "%D", "")
+    g.continue_reinforce.target_lv = tonumber(number_text) or 0
+    ctrl:StopUpdateScript("Continue_reinforce_target_notice")
+    ctrl:RunUpdateScript("Continue_reinforce_target_notice", 0.5)
+end
+
+function Continue_reinforce_target_notice()
+    local target_lv = g.continue_reinforce.target_lv
+    g.vlog("continue_reinforce: 目標の強化値を設定した target_lv=%d", target_lv)
+    local msg
+    if target_lv == 0 then
+        msg = g.lang == "Japanese" and "目標の強化値を解除しました" or "Target reinforcement level cleared"
+    else
+        msg = string.format(g.lang == "Japanese" and "目標の強化値を +%d に設定しました" or
+                                "Target reinforcement level set to +%d", target_lv)
+    end
+    imcAddOn.BroadMsg("NOTICE_Dm_Bell", msg, 2.5)
+    return 0
+end
+
 function Continue_reinforce_save_settings_reserve(ctrl)
     Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
     local count_text
@@ -293,6 +343,62 @@ function Continue_reinforce_stop_process(goddess_equip_manager, reason)
         g.continue_reinforce.rf_count = 0
         Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
     end
+end
+
+-- 強化枠のアイテムの、いまの強化値。読めなければ nil
+function Continue_reinforce_current_lv(frame)
+    local ref_slot = GET_CHILD_RECURSIVELY(frame, 'ref_slot')
+    local guid = ref_slot and ref_slot:GetUserValue('ITEM_GUID') or 'None'
+    local inv_item = guid ~= 'None' and session.GetInvItemByGuid(guid) or nil
+    if inv_item == nil then
+        return nil
+    end
+    return tonumber(TryGetProp(GetIES(inv_item:GetObject()), 'Reinforce_2', 0))
+end
+
+-- 1 回終わったあと止めるか。止めるなら理由、続けるなら nil を返す（docs/tests/test_continue_reinforce.lua）。
+-- rf_count は回数制限（0 = 無制限）、count はいま終わった 1 回を含む残り回数。
+function Continue_reinforce_stop_reason(result, lv, target_lv, ready, rf_count, count)
+    if target_lv > 0 then
+        if lv == nil then
+            -- 強化値が読めないまま続けると、目標を超えても止まれない
+            return "lv_unknown"
+        end
+        if lv >= target_lv then
+            return "target"
+        end
+    elseif result == "SUCCESS" then
+        return "success"
+    end
+    if not ready then
+        -- 素が強化ボタンを無効にした＝主材料不足・ロック・上限など（素の GODDESS_MGR_REFRESH_REINFORCE_ACTION）
+        return "not_ready"
+    end
+    if rf_count > 0 and count <= 1 then
+        return "limit"
+    end
+    return nil
+end
+
+-- 要求を出した直後。素の欄で選ばれている補助剤を控える
+function Continue_reinforce__GODDESS_MGR_REFORGE_REINFORCE_EXEC()
+    local frame = ui.GetFrame('goddess_equip_manager')
+    if not Continue_reinforce_is_busy(frame) then
+        return
+    end
+    local slotset = GET_CHILD_RECURSIVELY(frame, "reinf_extra_mat_list")
+    if slotset == nil then
+        return
+    end
+    AUTO_CAST(slotset)
+    local selections = {}
+    for i = 0, slotset:GetSlotCount() - 1 do
+        local slot = slotset:GetSlotByIndex(i)
+        if slot:GetSelectCount() > 0 then
+            selections[slot:GetUserValue('ITEM_GUID')] = slot:GetSelectCount()
+        end
+    end
+    g.continue_reinforce.selections = selections
 end
 
 function Continue_reinforce_ON_SUCCESS_REFORGE_REINFORCE_EXEC()
@@ -346,28 +452,31 @@ function Continue_reinforce_GODDESS_MGR_FINISH_REINFORCE_RESULT()
     end
     local ref_do_reinforce = GET_CHILD_RECURSIVELY(frame, 'ref_do_reinforce')
     local ready = ref_do_reinforce ~= nil and ref_do_reinforce:IsEnable() == 1
-    g.vlog("continue_reinforce: 1 回終わった result=%s ready=%s rf_count=%d count=%d normal=%s premium=%s", result,
-        tostring(ready), g.continue_reinforce.rf_count, g.continue_reinforce.count,
-        tostring(g.continue_reinforce.normal_mat), tostring(g.continue_reinforce.premium_mat))
-    if result == "SUCCESS" then
-        Continue_reinforce_stop_process(frame, "success")
-        return
-    end
-    if not ready then
-        -- 素が強化ボタンを無効にした＝主材料不足・ロック・上限など（素の GODDESS_MGR_REFRESH_REINFORCE_ACTION）
-        Continue_reinforce_stop_process(frame, "not_ready")
-        return
-    end
-    if g.continue_reinforce.rf_count > 0 and g.continue_reinforce.count <= 1 then
-        Continue_reinforce_stop_process(frame, "limit")
+    local lv = Continue_reinforce_current_lv(frame)
+    local target_lv = g.continue_reinforce.target_lv
+    local reason = Continue_reinforce_stop_reason(result, lv, target_lv, ready, g.continue_reinforce.rf_count,
+        g.continue_reinforce.count)
+    g.vlog("continue_reinforce: 1 回終わった result=%s lv=%s target_lv=%d ready=%s rf_count=%d count=%d normal=%s premium=%s → %s",
+        result, tostring(lv), target_lv, tostring(ready), g.continue_reinforce.rf_count, g.continue_reinforce.count,
+        tostring(g.continue_reinforce.normal_mat), tostring(g.continue_reinforce.premium_mat), reason or "続ける")
+    if reason then
+        Continue_reinforce_stop_process(frame, reason)
+        if reason == "target" then
+            local msg = string.format(g.lang == "Japanese" and "目標の強化値 +%d に到達しています（現在 +%d）" or
+                                          "Target reinforcement level +%d reached (now +%d)", target_lv, lv)
+            imcAddOn.BroadMsg("NOTICE_Dm_Bell", msg, 2.5)
+        end
         return
     end
     if g.continue_reinforce.rf_count > 0 then
         g.continue_reinforce.count = g.continue_reinforce.count - 1
     end
     -- 失敗のとき素は補助剤の選択を残すが、在庫を超えた分は 0 に落とす（GODDESS_MGR_REINFORCE_EXTRA_MAT_UPDATE）。
-    -- 自動選択を使っているなら、毎回在庫から選び直す
-    if Continue_reinforce_auto_mat_on() then
+    -- 自動選択を使っているなら、毎回在庫から選び直す。
+    -- 成功のときは素が選択を空に戻すので、手で選んだ分も控えから戻す（戻さないと補助剤なしで続いてしまう）
+    if result == "SUCCESS" then
+        Continue_reinforce_apply_mats(frame, false, g.continue_reinforce.selections)
+    elseif Continue_reinforce_auto_mat_on() then
         Continue_reinforce_apply_mats(frame, false)
     end
     frame:StopUpdateScript("Continue_reinforce_GODDESS_MGR_REFORGE_REINFORCE_EXEC")
@@ -464,8 +573,9 @@ end
 
 -- 補助剤の選択を決めて、素の GODDESS_MGR_REFORGE_REINFORCE_UPDATE(frame, selections) に渡す。
 -- 自動選択が OFF の種類は、いま選ばれている数をそのまま渡す（手で選んだ分を消さない）。
+-- restore を渡すと、選ばれていない補助剤をその個数で選び直す（在庫が足りなければある分だけ）。
 -- 上限を超えた分は素の SCR_LBTNDOWN_GODDESS_REINFORCE_EXTRA_MAT が切り詰める。
-function Continue_reinforce_apply_mats(goddess_equip_manager, notify)
+function Continue_reinforce_apply_mats(goddess_equip_manager, notify, restore)
     if goddess_equip_manager == nil or not Continue_reinforce_is_reinforce_tab(goddess_equip_manager) then
         return
     end
@@ -494,6 +604,8 @@ function Continue_reinforce_apply_mats(goddess_equip_manager, notify)
             if not auto then
                 if slot:GetSelectCount() > 0 then
                     selections[guid] = slot:GetSelectCount()
+                elseif restore and restore[guid] then
+                    selections[guid] = math.min(restore[guid], inv_item.count)
                 end
             elseif mat_type == "normal" then
                 local obj = GetIES(inv_item:GetObject())

@@ -259,9 +259,9 @@ g._nexus_addons_p = {{
 }, {
     key = "continue_reinforce",
     category = "gear",
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 の新しい強化画面に合わせて作り直しました。操作パネルは強化欄の下段へ移り、補助剤の自動選択も素の選択欄を使います",
-    updated_note_en = "Rebuilt for the new reinforce screen (2026-12-25). The control panel moved to the lower row of the reinforce area, and auxiliary materials are picked through the game's own selector",
+    updated = g.VER_NEXT,
+    updated_note_jp = "目標の強化値を指定できるようにしました。成功しても、その強化値になるまで強化を続けます",
+    updated_note_en = "You can now set a target reinforcement level. Reinforcing continues after a success until that level is reached",
     data = {
         use = 0,
         name = "Continue Reinforce",
