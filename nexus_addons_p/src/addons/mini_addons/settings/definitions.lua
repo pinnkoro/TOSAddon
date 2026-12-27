@@ -290,9 +290,12 @@ local MAIN_FRAME_SETTINGS = {{
     text_en = "Fixed channel display misalignment for Japanese ver"
 }, {
     name = "coin_count",
-    text_jp = "各商店のコイン上限を99999に",
-    text_kr = "각 상점 코인 상한을 99999로",
-    text_en = "Raise coin limit to 99999 for each shop"
+    text_jp = "各商店のコイン上限を99999に ※2026-12-25 からの新しいショップ画面では 9999 回までです",
+    text_kr = "각 상점 코인 상한을 99999로 ※2026-12-25 이후의 새 상점 화면에서는 9999회까지입니다",
+    text_en = "Raise coin limit to 99999 for each shop *Up to 9999 in the new shop window (2026-12-25)",
+    updated = core_g.VER_NEXT,
+    updated_note_jp = "女神の証ショップなどで、交換回数の − / + を押しても表示が変わらなかったのを直しました（この設定が OFF でも起きていました）",
+    updated_note_en = "Fixed the exchange count not updating when pressing - / + in the Goddess certificate shops (happened even with this setting OFF)"
 }, {
     name = "bgm",
     text_jp = "街でBGMプレイヤーを常にオンにする",
