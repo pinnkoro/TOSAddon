@@ -259,7 +259,7 @@ g._nexus_addons_p = {{
 }, {
     key = "continue_reinforce",
     category = "gear",
-    updated = g.VER_NEXT,
+    updated = "2.32.0",
     updated_note_jp = "目標の強化値を指定できるようにしました。成功しても、その強化値になるまで強化を続けます",
     updated_note_en = "You can now set a target reinforcement level. Reinforcing continues after a success until that level is reached",
     data = {
@@ -362,7 +362,7 @@ g._nexus_addons_p = {{
     key = "indun_panel",
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.32.0",
     updated_note_jp = "パーティに入っていないと、チャレンジやレイドのボタンを押しても入場・自動マッチングの窓が開かなかったのを直しました",
     updated_note_en = "Fixed the entry / auto-match window not opening from the challenge and raid buttons when not in a party",
     data = {
