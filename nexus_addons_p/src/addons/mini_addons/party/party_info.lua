@@ -1,30 +1,48 @@
--- パーティー情報フレームを小さくする
-function Mini_addons_PARTY_BUFFLIST_UPDATE(frame, msg)
-    -- **Party Icon Only が ON のときは触らない。** あちらは partyinfo を
-    -- 「掴み代 + アイコンの列」(横 50px)まで縮めて当たり判定ごと畳んでいる。ここで
-    -- 広げ直すと**見た目は畳んだままなのに当たり判定だけ広がる**という一番分かりにくい
-    -- 形になる。しかも下の OFF 側の分岐も GetOriginalWidth() = 700px へ戻すので、
-    -- **この機能(party_info)を使っていなくても**起きる。この関数は 5 秒ごとの更新からも
-    -- 呼ばれ、あちらは 0.5 秒周期で畳み直すため、押せる帯が点滅するように現れていた。
-    -- **展開表示のときは触ってよい。** あちらが畳んでいる(格納)ときだけ待避する。
+local function party_icons_folded()
     local pio = core_g.settings and core_g.settings.party_icon_only
-    if pio and pio.use == 1 and pio.expanded ~= 1 then
+    return pio and pio.use == 1 and pio.expanded ~= 1
+end
+
+-- Both the timer and PARTY_BUFFLIST_UPDATE can be the first call after disabling.
+-- Release each property once, and only if our last value is still in place.
+local function restore_party_layout(frame)
+    if not frame then
         return
     end
+    local width = tonumber(frame:GetUserValue("MINI_ADDONS_P_PREVIOUS_WIDTH"))
+    if width then
+        local applied = tonumber(frame:GetUserValue("MINI_ADDONS_P_APPLIED_WIDTH"))
+        frame:SetUserValue("MINI_ADDONS_P_PREVIOUS_WIDTH", "None")
+        frame:SetUserValue("MINI_ADDONS_P_APPLIED_WIDTH", "None")
+        -- Party Icon Only owns the folded width but leaves the layer alone.
+        if not party_icons_folded() and frame:GetWidth() == applied then
+            frame:Resize(width, frame:GetHeight())
+        end
+    end
+    local layer = tonumber(frame:GetUserValue("MINI_ADDONS_P_PREVIOUS_LAYER"))
+    if layer then
+        frame:SetUserValue("MINI_ADDONS_P_PREVIOUS_LAYER", "None")
+        if frame:GetLayerLevel() == 0 then
+            frame:SetLayerLevel(layer)
+        end
+    end
+end
+
+-- パーティー情報フレームを小さくする
+function Mini_addons_PARTY_BUFFLIST_UPDATE(frame, msg)
     local party_info = ui.GetFrame("partyinfo")
+    if g.settings.party_info ~= 1 then
+        restore_party_layout(party_info)
+        return
+    end
+    if not party_info or party_icons_folded() then
+        return
+    end
     local list = session.party.GetPartyMemberList(PARTY_NORMAL)
     local member_count = list:Count()
     local display_count = member_count - 1
     if display_count < 0 then
         display_count = 0
-    end
-    if g.settings.party_info == 0 then
-        -- OFF のときは素の見た目へ戻すだけにする。幅 560 は素の値ではないので、
-        -- partyinfo.xml と同じ値(= GetOriginalWidth / layerlevel 50)へ戻す。
-        -- 高さは素の PARTY_BUFFLIST_UPDATE が自分で計算するので触らない
-        party_info:Resize(party_info:GetOriginalWidth(), party_info:GetHeight())
-        party_info:SetLayerLevel(50)
-        return
     end
     local max_buff_width = 0
     local slot_size = 25 -- スロット1つの幅
@@ -63,8 +81,24 @@ function Mini_addons_PARTY_BUFFLIST_UPDATE(frame, msg)
             end
         end
     end
-    party_info:Resize(250 + max_buff_width, display_count * 100 + 60)
-    party_info:SetLayerLevel(0)
+    local width = 250 + max_buff_width
+    local current = party_info:GetWidth()
+    if current ~= width then
+        -- A change in buff count must not replace the baseline with our previous width.
+        if current ~= tonumber(party_info:GetUserValue("MINI_ADDONS_P_APPLIED_WIDTH")) then
+            party_info:SetUserValue("MINI_ADDONS_P_PREVIOUS_WIDTH", current)
+        end
+        party_info:SetUserValue("MINI_ADDONS_P_APPLIED_WIDTH", width)
+    end
+    local height = display_count * 100 + 60
+    if current ~= width or party_info:GetHeight() ~= height then
+        party_info:Resize(width, height)
+    end
+    local layer = party_info:GetLayerLevel()
+    if layer ~= 0 then
+        party_info:SetUserValue("MINI_ADDONS_P_PREVIOUS_LAYER", layer)
+        party_info:SetLayerLevel(0)
+    end
 end
 
 --[[function mini_addons_partyinfo_resize(partyinfo, ctrl, str, num)
