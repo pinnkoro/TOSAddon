@@ -4164,10 +4164,11 @@ function Indun_panel_enter_challenge(indun_panel, ctrl, index, indun_type)
     if not indun_type then
         return
     end
-    local pcparty = session.party.GetPartyInfo()
-    if not pcparty then
-        CREATE_PARTY_BTN()
-    end
+    -- **パーティは作らない。** 入場・自動マッチングの窓はパーティが無くても開く。
+    -- 以前(本家から引き継いだ形)はパーティが無ければ素の CREATE_PARTY_BTN() を引数無しで呼んでいたが、
+    -- 2026-12-25 の UI 刷新で CREATE_PARTY_BTN(control) は control:GetTopParentFrame() から
+    -- パーティの窓の名前欄を読むようになり、引数無しだと Lua エラーで止まっていた。
+    -- その後の ReqChallengeAutoUIOpen まで届かず、パーティが無いと押しても何も起きなかった(実機で再現)
     ReqChallengeAutoUIOpen(indun_type)
     -- 判定は券のボタンが「券を使うかどうか」を決めるのと同じもの
     Indun_panel_req_move_when_shown(indun_type, index, function()
@@ -4542,10 +4543,7 @@ function Indun_panel_sweep_count(buff_id)
 end
 
 function Indun_panel_enter_solo(indun_panel, ctrl, str, indun_type)
-    local pcparty = session.party.GetPartyInfo()
-    if not pcparty then
-        CREATE_PARTY_BTN()
-    end
+    -- パーティは作らない(理由は Indun_panel_enter_challenge)
     ReqRaidAutoUIOpen(indun_type)
     -- open_only の付いたダンジョン(共鳴の聖所)は**窓を開くところで止める**。
     -- 押す前に中身を選びたいものがあるため、入場は利用者に任せる。
