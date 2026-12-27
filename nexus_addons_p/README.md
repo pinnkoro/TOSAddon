@@ -192,7 +192,7 @@ norisan さんの [Nexus Addons](https://github.com/ajinorisan/TOSAddon-public) 
 | [Acquire Relic Reward](src/addons/acquire_relic_reward/README.md) | 主要都市でレリッククエストの報酬を自動受領 |
 | [Aethergem Manager](src/addons/aethergem_manager/README.md) | エーテルジェム 4 個の付け替えを自動化（6 セット） |
 | [Ancient Auto Set](src/addons/ancient_auto_set/README.md) | アシスターセットをキャラ毎に自動で付け替え（10 プリセット） |
-| [Continue Reinforce](src/addons/continue_reinforce/README.md) | ゴッデス装備を成功するまで連続強化（回数制限・補助剤の自動選択つき） |
+| [Continue Reinforce](src/addons/continue_reinforce/README.md) | ゴッデス装備を成功するまで連続強化（目標の強化値・回数制限・補助剤の自動選択つき） |
 | [Cupole Manager](src/addons/cupole_manager/README.md) | クポル未登録キャラでも街に入ると自動で 3 体呼び出す |
 | [Goddess Icor Manager](src/addons/goddess_icor_manager/README.md) | 刻印ページ × 8 部位のイコルを一覧表示し、セット単位で付け替え |
 | [Monster Card Changer](src/addons/monster_card_changer/README.md) | モンスターカードのプリセットを 10 個に拡張し、倉庫との出し入れも自動化 |
@@ -289,6 +289,11 @@ Nexus Addons P は本家をリネームした派生版のため、**両方を同
 
 * **（次回リリース）**
   * Indun Panel: パーティに入っていないと、チャレンジやレイドのボタンを押しても入場・自動マッチングの窓が開かなかったのを直しました（2026-12-25 のゲームのアップデートから）。
+  * Continue Reinforce: **目標の強化値を指定できるようにしました。** 操作パネルの「目標強化値」に入れると、
+    成功しても止まらず、その強化値になるまで強化を続けます。空欄なら今までどおり 1 回成功した時点で止まります。
+    回数制限も一緒に指定でき、成功と失敗を合わせた回数が先に上限へ届けばそこで止まります。
+    操作パネルを並べ直し、入力欄に「回数制限」「目標強化値」の見出しを付けました。ボタンが後ろの罫線に重なっていたのも直しました。
+    `normal` / `Premium` をもう一度押しても、補助剤の選択が外れなかったのを直しました。
 * **v2.31.0**
   * Addons Menu: 右下のシステムメニューを右クリックして Addons Menu を開くと、カーソルを動かしたときにゲームが落ちていたのを直しました。
   * Another Inventory: 装備の枠の武器セット「1」「2」のボタンを、キャラクター情報（F1）の武器セットの「選択中」とそろえました。どちらで選んでも、もう一方も同じセットになります。
