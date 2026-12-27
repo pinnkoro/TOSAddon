@@ -61,11 +61,30 @@ function Mini_addons_cupole_portion_frame_save(cupole_external_addon)
     Mini_addons_save_settings()
 end
 
+-- Equipment may change while the frame is hidden. The client returns zero
+-- both for an empty potion slot and when the account is not ready.
+local function cupole_can_show_potions()
+    local pc = GetMyPCObject()
+    if not pc or not GetMyAccountObj(pc) then
+        return false
+    end
+    local equipped = GET_CUPOLE_EQUIP_INFO(pc)
+    local index = type(equipped) == "table" and tonumber(equipped[1])
+    if not index or index < 0 or index % 1 ~= 0 or not GET_CUPOLE_CLASS_BY_INDEX(index) then
+        return false
+    end
+    local item = GET_CUPOLE_SPECIAL_ITEMS(nil, index)
+    return type(item) == "number" and item >= 0
+end
+
 local function restore_cupole_visibility(frame)
     if frame and frame:GetUserValue("MINI_ADDONS_P_HIDDEN") == "1" then
         frame:SetUserValue("MINI_ADDONS_P_HIDDEN", "0")
         if frame:IsVisible() == 0 then
-            frame:ShowWindow(1)
+            local ok, show = pcall(cupole_can_show_potions)
+            if ok and show then
+                frame:ShowWindow(1)
+            end
         end
     end
 end

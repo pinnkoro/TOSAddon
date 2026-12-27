@@ -33,6 +33,20 @@ Mini_addons_save_settings = noop
 local members = {Count = function() return 0 end}
 session = {party = {GetPartyMemberList = function() return members end}}
 
+local main, ready, item, queries = "26", true, 0, 0
+GetMyPCObject = function() return {} end
+GetMyAccountObj = function() if ready then return {} end end
+GET_CUPOLE_EQUIP_INFO = function() return {main, "26", "29"} end
+GET_CUPOLE_CLASS_BY_INDEX = function(index)
+    if index == 26 or index == 29 then return {} end
+end
+GET_CUPOLE_SPECIAL_ITEMS = function(_, index)
+    queries = queries + 1
+    if index == 29 then return -1, 0 end
+    if item == "error" then error("Unavailable Kupole data") end
+    return item, -1
+end
+
 local function frame()
     local values = {}
     return {
@@ -89,6 +103,42 @@ box.skin, party.layer = "None", 0
 tick(1)
 tick(0)
 assert(cup.visible == 0 and cup.x == 70 and cup.y == 90 and box.skin == "None" and party.layer == 0)
+assert(queries == 0)
+
+-- A hide belongs to the frame, but the current main Kupole decides whether
+-- the game still wants it visible. The second item must not affect the result.
+local function release(index, available, value, expected)
+    cup, box, party = create_frames()
+    main = "26"
+    tick(1)
+    main, ready, item = index, available, value
+    tick(0)
+    assert(cup.visible == expected and cup:GetUserValue("MINI_ADDONS_P_HIDDEN") == "0")
+    local calls = queries
+    main, ready, item = "26", true, 0
+    check_off()
+    assert(queries == calls)
+end
+release("29", true, 0, 0)
+release("26", true, 0, 1)
+release("26", true, 98765, 1)
+release("-1", true, 0, 0)
+release(nil, true, 0, 0)
+release("999", true, 0, 0)
+release("26", false, 0, 0)
+release("26", true, nil, 0)
+release("26", true, "error", 0)
+
+-- A reused frame starts a new map without the previous restore request.
+cup, box, party = create_frames()
+tick(1)
+mini.get_frame = function() return {RunUpdateScript = noop} end
+mini.setup_hook, core.register_msg = noop, noop
+Mini_addons_ON_UPDATE_QUESTINFOSET_2, Mini_addons_quest_update = noop, noop
+cup.SetEventScript = noop
+Mini_addons_GAME_START()
+tick(0)
+assert(cup.visible == 0 and cup:GetUserValue("MINI_ADDONS_P_HIDDEN") == "0")
 
 -- Restore only once, keeping the height calculated by the client.
 cup, box, party = create_frames()
@@ -166,4 +216,9 @@ party.w = 700
 tick(1)
 mini_addons_on_init()
 assert(cup.visible == 1 and box.skin == "original" and party.w == 700 and party.layer == 45)
+mini.initialized = true
+tick(1)
+main = "29"
+mini_addons_on_init()
+assert(cup.visible == 0 and cup:GetUserValue("MINI_ADDONS_P_HIDDEN") == "0")
 print("Mini Addons frame tests passed")
