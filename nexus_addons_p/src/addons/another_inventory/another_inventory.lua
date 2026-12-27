@@ -847,14 +847,38 @@ function Another_inventory_weapon_spot(inv_item)
     local default = TryGetProp(obj, "DefaultEqpSlot", "None")
     local hand = type(default) == "string" and string.match(default, "^(%u%u)") or nil
     local sub = set == 2
-    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s -> %s (セット %d)", tostring(default),
-        tostring(hand), set)
+    -- ただし "RH LH"(片手剣)は、**選んだセットのメインがダガー・ピストルなら左手へ入れる**。
+    -- スカウト系はメインがダガー / ピストル、補助が片手剣か盾の組み合わせで、片手剣をメインへ送ると
+    -- 「装備をこの位置に着用できません」で弾かれる(利用者のログから)。メインが剣なら今までどおり入れ替える
+    local main = sub and "RH_SUB" or "RH"
+    local main_default = Another_inventory_weapon_spot_default(main)
+    -- 逆に "LH RH"(ダガー・ピストルなど)は、**メインが空なら右手へ入れる**。メインが空のまま左手を指定すると
+    -- 弾かれ、片手剣もメインに入らない職では、そのセットに 1 本も入れられなくなる(実機のログで確認)
+    if default == "RH LH" and main_default == "LH RH" then
+        hand = "LH"
+    elseif default == "LH RH" and main_default == nil then
+        hand = "RH"
+    end
+    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s メイン(%s)=%s -> %s (セット %d)",
+        tostring(default), main, tostring(main_default), tostring(hand), set)
     if hand == "RH" then
         return sub and "RH_SUB" or "RH"
     elseif hand == "LH" then
         return sub and "LH_SUB" or "LH"
     end
     return nil
+end
+
+-- 武器の部位に入っている品物の DefaultEqpSlot。空なら nil
+-- (素は空の部位にも NoWeapon などの品物を入れているので、nil だけでは見分けられない)
+function Another_inventory_weapon_spot_default(spot)
+    local equipped = session.GetEquipItemBySpot(item.GetEquipSpotNum(spot))
+    local object = equipped and equipped:GetObject()
+    local obj = object and GetIES(object)
+    if obj == nil or IS_NO_EQUIPITEM(obj) == 1 then
+        return nil
+    end
+    return TryGetProp(obj, "DefaultEqpSlot", "None")
 end
 
 -- 部位 1 つ(枠と、空のときの下絵 <部位>_bg)を置く。置けたら 1
