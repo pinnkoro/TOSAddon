@@ -161,6 +161,10 @@ jobs:
       - name: vakarine_equip の設定テスト
         run: luajit docs/tests/test_vakarine_equip.lua
 
+      # continue_reinforce の止まる条件。誤ると目標の強化値を超えて強化を続け、材料が戻らない。
+      - name: continue_reinforce の停止条件テスト
+        run: luajit docs/tests/test_continue_reinforce.lua
+
       # easy_buff の装備メンテナンスのプリセット。キャラごとの部位からの移行を誤ると、
       # 他人の店で黙って違う部位をメンテナンスする（取り消せない）。
       - name: easy_buff のプリセットテスト

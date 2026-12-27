@@ -259,9 +259,9 @@ g._nexus_addons_p = {{
 }, {
     key = "continue_reinforce",
     category = "gear",
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 の新しい強化画面に合わせて作り直しました。操作パネルは強化欄の下段へ移り、補助剤の自動選択も素の選択欄を使います",
-    updated_note_en = "Rebuilt for the new reinforce screen (2026-12-25). The control panel moved to the lower row of the reinforce area, and auxiliary materials are picked through the game's own selector",
+    updated = "2.32.0",
+    updated_note_jp = "目標の強化値を指定できるようにしました。成功しても、その強化値になるまで強化を続けます",
+    updated_note_en = "You can now set a target reinforcement level. Reinforcing continues after a success until that level is reached",
     data = {
         use = 0,
         name = "Continue Reinforce",
@@ -362,9 +362,9 @@ g._nexus_addons_p = {{
     key = "indun_panel",
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = "2.28.0",
-    updated_note_jp = "ショートカットに「住居ヘルパー キューポールへ移動」「ケドラ商団員へ移動(ジェム交換)」を足しました(既定は OFF)",
-    updated_note_en = "Added Move to Housing Helper Kupole and Move to Kedora Merchant (Gem Exchange) shortcuts (off by default)",
+    updated = "2.32.0",
+    updated_note_jp = "パーティに入っていないと、チャレンジやレイドのボタンを押しても入場・自動マッチングの窓が開かなかったのを直しました",
+    updated_note_en = "Fixed the entry / auto-match window not opening from the challenge and raid buttons when not in a party",
     data = {
         use = 0,
         name = "Indun Panel",
