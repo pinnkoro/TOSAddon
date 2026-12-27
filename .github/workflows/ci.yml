@@ -135,6 +135,16 @@ jobs:
       - name: mini_addons の装備錬成テスト
         run: luajit docs/tests/test_equip_upgrade.lua
 
+      # 交換ショップの回数。素の戻り値を返し忘れると、呼び出し元が途中で落ちて
+      # 「押しても表示が変わらない」になる。構文チェックでは見つからない。
+      - name: mini_addons の交換回数テスト
+        run: luajit docs/tests/test_coin_shop.lua
+
+      # 確認画面を飛ばす機能は取り消せない交換を行う。OFF のときに確定しないこと、
+      # 内訳が食い違ったときに確定を繰り返さないこと、装備を勝手に登録しないことを見る。
+      - name: no_check の交換ショップテスト
+        run: luajit docs/tests/test_no_check_shop.lua
+
       # 特性をスキル順に並べる機能。実機では素の並びが不安定ソート由来で毎回同じとは
       # 限らず、目視では「なんとなく揃った」までしか分からない。規則どおりに決まることと、
       # OFF / Common タブで素を触らないことを見る。

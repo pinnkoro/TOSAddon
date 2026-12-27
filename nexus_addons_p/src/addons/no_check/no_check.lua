@@ -1,6 +1,13 @@
 -- no_check ここから
+-- 設定画面の項目ごとの ON / OFF。既定値は core/10_registry.lua の data が持つ
+-- (キーはそちらと No_check_settings_options の両方に足すこと)。
+function No_check_enabled(key)
+    return g.settings.no_check.use == 1 and g.settings.no_check[key] == 1
+end
+
 function no_check_on_init()
     No_check_inventory_frame_init()
+    No_check_shop_hooks()
     g.setup_hook_and_event(g.addon, "BEFORE_APPLIED_YESSCP_OPEN_BASIC_MSG",
         "No_check_BEFORE_APPLIED_YESSCP_OPEN_BASIC_MSG", false)
     g.setup_hook_and_event(g.addon, "CARD_SLOT_EQUIP", "No_check_CARD_SLOT_EQUIP", false)
@@ -51,7 +58,7 @@ function No_check_inventory_frame_init()
             searchSkin:SetMargin(m.left, m.top, m.right, m.bottom)
         end
     end
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("inventory_button") then
         local btn = inventory:CreateOrGetControl("button", "no_check_btn", 0, 0, 30, 30)
         AUTO_CAST(btn)
         btn:SetSkinName("test_pvp_btn")
@@ -480,7 +487,7 @@ end
 -- 欠片アイテム他使用時のメッセージボックス非表示
 function No_check_BEFORE_APPLIED_YESSCP_OPEN_BASIC_MSG(my_frame, my_msg)
     local inv_item = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_item_use") then
         if not inv_item then
             return
         end
@@ -503,7 +510,7 @@ end
 -- レジェンドカード装着時のメッセージボックス非表示
 function No_check_CARD_SLOT_EQUIP(my_frame, my_msg)
     local slot, item, group_name_str = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_card_equip") then
         local item_obj = GetIES(item:GetObject())
         if item_obj.GroupName == "Card" then
             local slot_index = CARD_SLOT_GET_SLOT_INDEX(group_name_str, slot:GetSlotIndex())
@@ -534,7 +541,7 @@ end
 -- レジェンドカード脱着時
 function No_check_EQUIP_CARDSLOT_INFO_OPEN(my_frame, my_msg)
     local slot_index = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_card_remove") then
         slot_index = slot_index .. " 1"
         pc.ReqExecuteTx_NumArgs("SCR_TX_UNEQUIP_CARD_SLOT", slot_index)
     else
@@ -544,7 +551,7 @@ end
 -- ゴッデスカード脱着時
 function No_check_EQUIP_GODDESSCARDSLOT_INFO_OPEN(my_frame, my_msg)
     local slot_index = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_card_remove") then
         slot_index = slot_index .. " 1"
         pc.ReqExecuteTx_NumArgs("SCR_TX_UNEQUIP_CARD_SLOT", slot_index)
     else
@@ -554,7 +561,7 @@ end
 -- エーテルジェム着脱時のメッセージ非表示
 function No_check_GODDESS_MGR_SOCKET_REQ_GEM_REMOVE(my_frame, my_msg)
     local parent, btn = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_gem_remove") then
         local frame = parent:GetTopParentFrame()
         local slot = GET_CHILD_RECURSIVELY(frame, 'socket_slot')
         local guid = slot:GetUserValue('ITEM_GUID')
@@ -603,7 +610,7 @@ end
 -- ゴッデス装備帰属解除時の簡易化
 function No_check_UNLOCK_TRANSMUTATIONSPREADER_BELONGING_SCROLL_EXEC_ASK_AGAIN(my_frame, my_msg)
     local frame, btn = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_unbind") then
         local scroll_type = frame:GetUserValue("ScrollType")
         local clickable = frame:GetUserValue("EnableTranscendButton")
         if tonumber(clickable) ~= 1 then
@@ -630,7 +637,7 @@ end
 -- ゴッデスアクセ帰属解除時の簡易化
 function No_check_UNLOCK_ACC_BELONGING_SCROLL_EXEC_ASK_AGAIN(my_frame, my_msg)
     local frame, btn = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_unbind") then
         local scroll_type = frame:GetUserValue("ScrollType")
         local clickable = frame:GetUserValue("EnableTranscendButton")
         if tonumber(clickable) ~= 1 then
@@ -657,7 +664,7 @@ end
 -- チャンネル移動時の確認を削除
 function No_check_SELECT_ZONE_MOVE_CHANNEL(my_frame, my_msg)
     local index, channel_id = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_channel") then
         local zone_insts = session.serverState.GetMap()
         if not zone_insts or zone_insts.pcCount == -1 then
             ui.SysMsg(ClMsg("ChannelIsClosed"))
@@ -679,7 +686,7 @@ end
 -- カードブック使用時の確認削除
 function No_check_BEFORE_APPLIED_NON_EQUIP_ITEM_OPEN(my_frame, my_msg)
     local inv_item = g.get_event_args(my_msg)
-    if g.settings.no_check.use == 1 then
+    if No_check_enabled("skip_cardbook") then
         if not inv_item then
             return
         end
@@ -705,12 +712,211 @@ function No_check_BEFORE_APPLIED_NON_EQUIP_ITEM_OPEN(my_frame, my_msg)
     end
 end
 
+-- 交換ショップ(女神の証など)の手間を減らす。ほかの項目と違い、どちらも既定は OFF。
+--   shop_auto_register … 交換回数を変えたら材料を自動で登録する
+--   shop_skip_review   … 「交換内訳確認」を押したら、次の確認画面を出さずに交換する
+--
+-- 置換方式(g.setup_hook)で掛けるのは、素の処理が終わった直後に**同期で**続きを走らせたいため。
+-- 素は必ず先に呼び、その結果へ足すだけにする。
+function No_check_shop_hooks()
+    for _, name in ipairs({"EARTHTOWERSHOP_CHANGECOUNT", "EARTH_LEDGER_REVIEW"}) do
+        if type(_G[name]) == "function" then
+            g.setup_hook(_G["No_check_" .. name], name)
+        else
+            g.vlog("no_check: 素に %s が無いので掛けない", name)
+        end
+    end
+end
+
+-- 交換回数を変えると必要数が変わり、素が登録を外す。その後で登録し直す。
+function No_check_EARTHTOWERSHOP_CHANGECOUNT(frame, ctrl, change)
+    g.FUNCS["EARTHTOWERSHOP_CHANGECOUNT"](frame, ctrl, change)
+    if not No_check_enabled("shop_auto_register") or not ctrl then
+        return
+    end
+    -- 行の探し方は素の EARTHTOWERSHOP_CHANGECOUNT と同じ
+    local row = ctrl:GetParent()
+    while row and not row:GetChild("tradeBtn") do
+        row = row:GetParent()
+    end
+    if row and row:GetTopParentFrame():GetName() == "earthtowershop" then
+        No_check_shop_register_materials(row)
+    end
+end
+
+-- 行の材料のうち、押せる「材料登録」ボタンを代わりに押す。
+-- **装備は登録しない。** どの 1 個を消費するかは利用者が選ぶもので、確認画面も飛ばす設定だと
+-- 取り違えに気付く機会が無くなる。
+function No_check_shop_register_materials(row)
+    local names = {}
+    for i = 0, row:GetChildCount() - 1 do
+        local name = row:GetChildByIndex(i):GetName()
+        if string.find(name, "^EACHMATERIALITEM_") then
+            table.insert(names, name)
+        end
+    end
+    local result = {}
+    for _, name in ipairs(names) do
+        local material = row:GetChild(name)
+        local btn = material:GetChild("btn")
+        local slot = GET_CHILD(material, "slot", "ui::CSlot")
+        local item_name = material:GetUserValue("ClassName")
+        local item_cls = GetClass("Item", item_name)
+        local needed = slot and tonumber(slot:GetEventScriptArgString(ui.DROP)) or 0
+        local state
+        if not btn or not material:GetChild("registered") then
+            state = "旧画面"
+        elseif material:GetUserValue("MATERIAL_IS_SELECTED") == "selected" then
+            state = "登録済み"
+        elseif material:GetUserIValue("LEDGER_EQUIPMENT") == 1 or TryGetProp(item_cls, "ItemType", "None") == "Equip" then
+            state = "装備なので触らない"
+        elseif needed <= 0 or btn:IsVisible() ~= 1 then
+            state = "登録できない"
+        else
+            -- ボタンに付いている素の関数を、ボタンを押したときと同じ引数で呼ぶ
+            local script = btn:GetEventScript(ui.LBUTTONUP)
+            if script == "CRAFT_ITEM_ALL" or script == "CRAFT_PVP_MINE_ITEM_ALL" then
+                _G[script](material, btn)
+                state = script .. " -> " .. tostring(material:GetUserValue("MATERIAL_IS_SELECTED"))
+            else
+                state = "知らないボタン " .. tostring(script)
+            end
+        end
+        table.insert(result, string.format("%s(%s x%s): %s", name, tostring(item_name), tostring(needed), state))
+    end
+    g.vlog("no_check: 材料の自動登録 row=%s %s", row:GetName(), table.concat(result, " / "))
+end
+
+-- 確認画面を組み立てさせてから、その場で「交換確定」を押す。
+-- 素の EARTH_LEDGER_CONFIRM は内訳を作り直して照合し、食い違えば EARTH_LEDGER_REVIEW を
+-- 呼び直す。そこで再び確定しないよう、確定中は素に任せる(= 確認画面が出たまま残る)。
+function No_check_EARTH_LEDGER_REVIEW(row)
+    g.FUNCS["EARTH_LEDGER_REVIEW"](row)
+    if not No_check_enabled("shop_skip_review") or g.no_check_shop_confirming then
+        return
+    end
+    local frame = ui.GetFrame("earthtowershop")
+    local review = frame and GET_CHILD_RECURSIVELY(frame, "ledgerReview")
+    if not review or review:IsVisible() ~= 1 then
+        g.vlog("no_check: 交換の確認画面が出なかったので何もしない row=%s", row and row:GetName() or "nil")
+        return
+    end
+    g.no_check_shop_confirming = true
+    local ok, err = pcall(EARTH_LEDGER_CONFIRM)
+    g.no_check_shop_confirming = false
+    g.vlog("no_check: 交換の確認画面を飛ばした row=%s ok=%s 確認画面=%s %s", row:GetName(), tostring(ok),
+        tostring(review:IsVisible()), ok and "" or tostring(err))
+end
+
+-- 設定画面に並べる項目。{キー, 日本語, 韓国語, 英語} と、要るものだけ tip(ツールチップ)
+function No_check_settings_options()
+    return {{
+        title = {"確認を省く", "확인 생략", "Skip confirmations"},
+        {"skip_item_use", "欠片アイテムなどの使用", "조각 아이템 등의 사용", "Using fragments and similar items"},
+        {"skip_cardbook", "カードブックの使用", "카드북 사용", "Using card books"},
+        {"skip_card_equip", "カードの装着", "카드 장착", "Equipping cards"},
+        {"skip_card_remove", "カードの取り外し", "카드 해제", "Removing cards"},
+        {"skip_gem_remove", "エーテルジェムの取り外し", "에테르 젬 해제", "Removing aether gems",
+         tip = {"有料で取り外すジェムの確認は残ります", "유료로 해제하는 젬의 확인은 남습니다",
+                "Gems that cost silver to remove still ask"}},
+        {"skip_unbind", "ゴッデス装備・アクセの帰属解除", "가디스 장비·액세서리 귀속 해제",
+         "Unbinding goddess gear and accessories"},
+        {"skip_channel", "チャンネルの移動", "채널 이동", "Changing channels"},
+        {"fill_destroy_text", "破棄の警告に文字を自動で入力する", "파기 경고에 문자를 자동으로 입력",
+         "Fill in the text for destroy warnings"}
+    }, {
+        title = {"強化・インベントリ", "강화·인벤토리", "Enhancement / Inventory"},
+        {"moru_repeat", "金床の強化を連続で行う", "모루 강화를 연속으로 진행", "Repeat anvil enhancement"},
+        {"inventory_button", "インベントリにボタンを出す", "인벤토리에 버튼 표시", "Show the inventory button",
+         tip = {"左クリック: アイテム連続使用{nl}右クリック: ゴミ箱", "왼쪽 클릭: 아이템 연속 사용{nl}오른쪽 클릭: 휴지통",
+                "Left click: continuous use{nl}Right click: discard"}}
+    }, {
+        title = {"交換ショップ（女神の証など）", "교환 상점(여신의 증표 등)", "Exchange shops"},
+        {"shop_auto_register", "回数を変えたら材料を自動で登録する", "횟수를 바꾸면 재료를 자동으로 등록",
+         "Register materials when the count changes",
+         tip = {"装備の材料は自動で登録しません", "장비 재료는 자동으로 등록하지 않습니다",
+                "Equipment materials are not registered automatically"}},
+        {"shop_skip_review", "確認画面を飛ばしてすぐ交換する", "확인 화면을 건너뛰고 바로 교환",
+         "Skip the confirmation and trade at once",
+         tip = {"「交換内訳確認」を押した時点で交換します。取り消せません",
+                "「교환 내역 확인」을 누르는 즉시 교환합니다. 취소할 수 없습니다",
+                "Trades as soon as you press the review button. This cannot be undone"}}
+    }}
+end
+
+function No_check_settings_frame_init()
+    local lang = g.lang == "Japanese" and 1 or g.lang == "kr" and 2 or 3
+    local frame_name = addon_name_lower .. "no_check_settings"
+    local setting = ui.CreateNewFrame("notice_on_pc", frame_name, 0, 0, 10, 10)
+    AUTO_CAST(setting)
+    g.block_click_through(setting)
+    setting:SetSkinName("test_frame_low")
+    setting:SetLayerLevel(999)
+    setting:RemoveAllChild()
+    local title = setting:CreateOrGetControl("richtext", "title", 20, 12, 0, 0)
+    AUTO_CAST(title)
+    title:SetText("{ol}{s18}No Check")
+    local close = setting:CreateOrGetControl("button", "close", 0, 0, 25, 25)
+    AUTO_CAST(close)
+    close:SetImage("testclose_button")
+    close:SetGravity(ui.RIGHT, ui.TOP)
+    close:SetEventScript(ui.LBUTTONUP, "No_check_settings_frame_close")
+    local gb = setting:CreateOrGetControl("groupbox", "gb", 10, 40, 10, 10)
+    AUTO_CAST(gb)
+    gb:SetSkinName("bg")
+    local y, width = 10, 0
+    for index, section in ipairs(No_check_settings_options()) do
+        local heading = gb:CreateOrGetControl("richtext", "heading_" .. index, 10, y, 0, 0)
+        AUTO_CAST(heading)
+        heading:SetText("{ol}{s16}{#FFD900}" .. section.title[lang])
+        width = math.max(width, heading:GetWidth())
+        y = y + 27
+        for _, option in ipairs(section) do
+            local key = option[1]
+            local check = gb:CreateOrGetControl("checkbox", key, 20, y, 30, 25)
+            AUTO_CAST(check)
+            check:SetText("{ol}" .. option[lang + 1])
+            if option.tip then
+                check:SetTextTooltip("{ol}" .. option.tip[lang])
+            end
+            check:SetCheck(g.settings.no_check[key] == 1 and 1 or 0)
+            check:SetEventScript(ui.LBUTTONUP, "No_check_settings_toggle")
+            width = math.max(width, check:GetWidth() + 10)
+            y = y + 28
+        end
+        y = y + 10
+    end
+    gb:Resize(width + 30, y)
+    setting:Resize(width + 50, y + 50)
+    setting:SetPos(g.settings_frame_pos(width + 50, y + 50))
+    setting:ShowWindow(1)
+    g.esc_register_destroy(frame_name)
+end
+
+function No_check_settings_frame_close()
+    ui.DestroyFrame(addon_name_lower .. "no_check_settings")
+end
+
+function No_check_settings_toggle(parent, ctrl)
+    AUTO_CAST(ctrl)
+    local key = ctrl:GetName()
+    g.settings.no_check[key] = ctrl:IsChecked() == 1 and 1 or 0
+    _nexus_addons_p_save_settings()
+    if key == "inventory_button" then
+        No_check_inventory_frame_init()
+    end
+    g.vlog("no_check: 設定 %s=%s", key, tostring(g.settings.no_check[key]))
+end
+
 function No_check_timer_update(_nexus_addons_p, no_check_timer)
     if g.settings.no_check.use == 0 then
         return 0
     end
-    No_check_WARNINGMSGBOX_FRAME_OPEN()
-    No_check_WARNINGMSGBOX_EX_FRAME_OPEN()
+    -- 項目が OFF でもタイマーは止めない(止めると、ON に戻しても次のマップまで効かない)
+    if No_check_enabled("fill_destroy_text") then
+        No_check_WARNINGMSGBOX_FRAME_OPEN()
+        No_check_WARNINGMSGBOX_EX_FRAME_OPEN()
+    end
     return 1
 end
 -- warning_boxs制御
@@ -747,7 +953,7 @@ function No_check_WARNINGMSGBOX_EX_FRAME_OPEN()
 end
 -- 連続金床強化
 function No_check_MORU_LBTN_CLICK(my_frame, my_msg)
-    if g.settings.no_check.use == 0 then
+    if not No_check_enabled("moru_repeat") then
         return
     end
     No_check_REINFORCE_131014_MSGBOX()

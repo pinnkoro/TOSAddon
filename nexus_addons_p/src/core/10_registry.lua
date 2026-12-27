@@ -482,14 +482,28 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = "2.29.1",
-    updated_note_jp = "連続使用・ゴミ箱の窓が新しいインベントリに重なっていたので、インベントリの左隣に出すようにしました",
-    updated_note_en = "The continuous use and discard windows overlapped the new inventory, so they now open to its left",
+    updated = g.VER_NEXT,
+    updated_note_jp = "設定画面を追加し、確認の省略などを項目ごとに ON / OFF できるようにしました（今までの機能は ON のままです）。女神の証ショップなどで、回数を変えたときの材料の自動登録と、確認画面を飛ばしてすぐ交換する機能も選べます（この 2 つは最初は OFF）",
+    updated_note_en = "Added a settings window where each feature can be turned ON / OFF (existing ones stay ON). In the exchange shops you can also turn on automatic material registration when the count changes, and trading at once without the confirmation (these two are OFF by default)",
     data = {
         use = 0,
         name = "No Check",
-        frame_use = false,
-        config_func = "",
+        frame_use = true,
+        config_func = "No_check_settings_frame_init",
+        -- 設定画面の項目。並びと文言は no_check.lua の No_check_settings_options。
+        -- 前からある機能は 1(設定画面ができる前と同じ動きにする)
+        skip_item_use = 1,
+        skip_cardbook = 1,
+        skip_card_equip = 1,
+        skip_card_remove = 1,
+        skip_gem_remove = 1,
+        skip_unbind = 1,
+        skip_channel = 1,
+        fill_destroy_text = 1,
+        moru_repeat = 1,
+        inventory_button = 1,
+        shop_auto_register = 0, -- 交換ショップ: 回数を変えたら材料を自動登録
+        shop_skip_review = 0, -- 交換ショップ: 確認画面を飛ばす(押した時点で交換される)
         old_init_func = "NOCHECK_ON_INIT"
     }
 }, {
