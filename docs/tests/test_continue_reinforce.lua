@@ -11,7 +11,7 @@ local SRC = "nexus_addons_p/src/addons/continue_reinforce/continue_reinforce.lua
 local f = assert(io.open(SRC, "r"), "読めない（リポジトリルートから実行すること）: " .. SRC)
 local src = f:read("*a")
 f:close()
-assert(loadstring("local g = {}\n" .. src, "@" .. SRC))()
+local g = assert(loadstring("local g = {}\n" .. src .. "\nreturn g", "@" .. SRC))()
 
 local failed = 0
 local function check(name, got, want)
@@ -43,6 +43,82 @@ check("目標: 強化値が読めなければ止まる", reason("SUCCESS", nil, 
 check("目標: 材料切れ・上限で止まる", reason("SUCCESS", 15, 20, false, 0, 0), "not_ready")
 check("目標: 成功の回も回数制限に数える", reason("SUCCESS", 15, 20, true, 3, 1), "limit")
 check("目標: 最後の 1 回で届いたら target", reason("SUCCESS", 20, 20, true, 3, 1), "target")
+
+-- 補助剤の選び直し。素の欄（slot）と在庫のふりをして、続ける 1 回ぶんの選択を見る
+local busy = false
+local slots, passed
+local function make_slot(guid, mat_type, stock, selected)
+    return {
+        guid = guid, stock = stock, selected = selected,
+        GetUserValue = function(_, k) return k == "MAT_TYPE" and mat_type or guid end,
+        GetSelectCount = function(self) return self.selected end,
+        GetIcon = function() return {} end
+    }
+end
+local frame = {}
+local nodes = {
+    reinf_no_msgbox = { IsEnable = function() return busy and 0 or 1 end },
+    main_tab = { GetSelectItemIndex = function() return 0 end },
+    reforge_tab = { GetSelectItemIndex = function() return 0 end },
+    ref_slot = { GetUserIValue = function() return 560 end, GetUserValue = function() return "equip" end },
+    reinf_extra_mat_list = {
+        GetSlotCount = function() return #slots end,
+        GetSlotByIndex = function(_, i) return slots[i + 1] end
+    }
+}
+GET_CHILD_RECURSIVELY = function(_, name) return nodes[name] end
+AUTO_CAST = function() end
+GetIES = function(o) return o end
+TryGetProp = function(_, _, default) return default end
+GET_MAX_SUB_REVISION_COUNT = function() return 3 end
+GET_MAX_PREMIUM_SUB_REVISION_COUNT = function() return 2 end
+GODDESS_MGR_REFORGE_REINFORCE_UPDATE = function(_, selections) passed = selections end
+session = { GetInvItemByGuid = function(guid)
+    for _, slot in ipairs(slots) do
+        if slot.guid == guid then
+            return { count = slot.stock, GetObject = function() return {} end }
+        end
+    end
+end }
+g.vlog = function() end
+local cr = g.continue_reinforce
+local function press(name)
+    Continue_reinforce_mat_select(nil, {
+        GetName = function() return name end,
+        GetTopParentFrame = function() return frame end
+    })
+end
+
+slots = { make_slot("n", "normal", 2, 0) }
+cr.selections = { n = 3 }
+Continue_reinforce_apply_mats(frame, false, cr.selections)
+check("補助剤: 在庫が選択数を下回ったら、ある分だけ使う", passed.n, 2)
+
+slots = { make_slot("n", "normal", 9, 3), make_slot("p", "premium", 9, 2) }
+cr.selections = { n = 3, p = 2 }
+cr.normal_mat, cr.premium_mat = true, true
+busy = true
+press("premium")
+check("補助剤: 途中で解除しても、もう一方の自動選択は残る", cr.normal_mat, true)
+check("補助剤: 途中で解除したら自動選択が外れる", cr.premium_mat, false)
+busy = false
+Continue_reinforce_apply_mats(frame, false, cr.selections)
+check("補助剤: 途中で解除した分は選び直さない（素の欄に残っていても）", passed.p, nil)
+check("補助剤: 解除していない方は使い続ける", passed.n, 3)
+
+slots = { make_slot("n", "normal", 9, 0) }
+cr.selections = { n = 3 }
+cr.normal_mat, cr.premium_mat = true, false
+busy = true
+press("normal")
+check("補助剤: 成功の演出中（素の欄は空）に押しても解除になる", cr.normal_mat, false)
+busy = false
+Continue_reinforce_apply_mats(frame, false, cr.selections)
+check("補助剤: 演出中に解除した分も選び直さない", passed.n, nil)
+
+slots = { make_slot("n", "normal", 9, 1) }
+Continue_reinforce_apply_mats(frame, false)
+check("補助剤: 控えを渡さなければ、いまの選択を保つ", passed.n, 1)
 
 if failed > 0 then
     print(string.format("FAILED: %d 件", failed))

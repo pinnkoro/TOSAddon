@@ -303,8 +303,9 @@ function Continue_reinforce_target_notice()
     return 0
 end
 
+-- 回数制限の通知。欄の文字は入力した時点で入っているので、ここでパネルを作り直さない
+-- （作り直すと、続けて目標強化値を打っている途中で欄ごと消えて 1 桁目だけが残る）
 function Continue_reinforce_save_settings_reserve(ctrl)
-    Continue_reinforce_GODDESS_EQUIP_MANAGER_OPEN()
     local count_text
     if g.continue_reinforce.rf_count == 0 then
         count_text = g.lang == "Japanese" and "無制限" or "Unlimited"
@@ -332,11 +333,14 @@ function Continue_reinforce_reset_loop(frame)
 end
 
 -- 連続強化を止める。補助剤の自動選択を使っていれば選び直し、「制限到達時にクリア」が ON なら回数制限を外す。
-function Continue_reinforce_stop_process(goddess_equip_manager, reason)
+-- result は最後の 1 回の成否。失敗のとき素は要求時の選択を戻すので、途中で解除した分が残らないよう控えに合わせる
+function Continue_reinforce_stop_process(goddess_equip_manager, reason, result)
     g.vlog("continue_reinforce: 連続強化を止める reason=%s limit_clear=%s", tostring(reason),
         tostring(g.continue_reinforce.limit_clear))
     Continue_reinforce_reset_loop(goddess_equip_manager)
-    if Continue_reinforce_auto_mat_on() then
+    if result == "FAILED" then
+        Continue_reinforce_apply_mats(goddess_equip_manager, false, g.continue_reinforce.selections)
+    elseif Continue_reinforce_auto_mat_on() then
         Continue_reinforce_apply_mats(goddess_equip_manager, false)
     end
     if g.continue_reinforce.limit_clear then
@@ -437,7 +441,7 @@ function Continue_reinforce_GODDESS_MGR_FINISH_REINFORCE_RESULT()
     if g.continue_reinforce.cancel_pending then
         -- Cancel を押したときに飛んでいた 1 回の結果。ここで止める
         g.continue_reinforce.cancel_pending = false
-        Continue_reinforce_stop_process(frame, "cancel")
+        Continue_reinforce_stop_process(frame, "cancel", result)
         return
     end
     if Continue_reinforce_is_busy(frame) then
@@ -460,7 +464,7 @@ function Continue_reinforce_GODDESS_MGR_FINISH_REINFORCE_RESULT()
         result, tostring(lv), target_lv, tostring(ready), g.continue_reinforce.rf_count, g.continue_reinforce.count,
         tostring(g.continue_reinforce.normal_mat), tostring(g.continue_reinforce.premium_mat), reason or "続ける")
     if reason then
-        Continue_reinforce_stop_process(frame, reason)
+        Continue_reinforce_stop_process(frame, reason, result)
         if reason == "target" then
             local msg = string.format(g.lang == "Japanese" and "目標の強化値 +%d に到達しています（現在 +%d）" or
                                           "Target reinforcement level +%d reached (now +%d)", target_lv, lv)
@@ -471,14 +475,10 @@ function Continue_reinforce_GODDESS_MGR_FINISH_REINFORCE_RESULT()
     if g.continue_reinforce.rf_count > 0 then
         g.continue_reinforce.count = g.continue_reinforce.count - 1
     end
-    -- 失敗のとき素は補助剤の選択を残すが、在庫を超えた分は 0 に落とす（GODDESS_MGR_REINFORCE_EXTRA_MAT_UPDATE）。
-    -- 自動選択を使っているなら、毎回在庫から選び直す。
-    -- 成功のときは素が選択を空に戻すので、手で選んだ分も控えから戻す（戻さないと補助剤なしで続いてしまう）
-    if result == "SUCCESS" then
-        Continue_reinforce_apply_mats(frame, false, g.continue_reinforce.selections)
-    elseif Continue_reinforce_auto_mat_on() then
-        Continue_reinforce_apply_mats(frame, false)
-    end
+    -- 素は成功すると補助剤の選択を空に戻し、失敗でも在庫を超えた分は 0 に落とす
+    -- （GODDESS_MGR_REINFORCE_EXTRA_MAT_UPDATE）。どちらも放っておくと補助剤なしで続いてしまう。
+    -- 連続強化の間は素の欄ではなく控えを基準にして、毎回選び直す（途中で解除した分は控えから消してある）
+    Continue_reinforce_apply_mats(frame, false, g.continue_reinforce.selections)
     frame:StopUpdateScript("Continue_reinforce_GODDESS_MGR_REFORGE_REINFORCE_EXEC")
     frame:RunUpdateScript("Continue_reinforce_GODDESS_MGR_REFORGE_REINFORCE_EXEC", g.continue_reinforce.delay)
 end
@@ -552,6 +552,40 @@ function Continue_reinforce_mat_selected(goddess_equip_manager, mat_type)
     return false
 end
 
+-- その種類の補助剤をいま使っているか。受付中は素の欄を見ない
+-- （成功の演出中は空になっている）。自動選択の印と、要求時の控えで見る
+function Continue_reinforce_mat_active(goddess_equip_manager, mat_type)
+    if not Continue_reinforce_is_busy(goddess_equip_manager) then
+        return Continue_reinforce_mat_selected(goddess_equip_manager, mat_type)
+    end
+    if g.continue_reinforce[mat_type .. "_mat"] then
+        return true
+    end
+    for _, guid in ipairs(Continue_reinforce_mat_guids(goddess_equip_manager, mat_type)) do
+        if (g.continue_reinforce.selections[guid] or 0) > 0 then
+            return true
+        end
+    end
+    return false
+end
+
+-- 素の補助剤欄にある、その種類の GUID
+function Continue_reinforce_mat_guids(goddess_equip_manager, mat_type)
+    local guids = {}
+    local slotset = GET_CHILD_RECURSIVELY(goddess_equip_manager, "reinf_extra_mat_list")
+    if slotset == nil then
+        return guids
+    end
+    AUTO_CAST(slotset)
+    for i = 0, slotset:GetSlotCount() - 1 do
+        local slot = slotset:GetSlotByIndex(i)
+        if slot:GetUserValue('MAT_TYPE') == mat_type then
+            table.insert(guids, slot:GetUserValue('ITEM_GUID'))
+        end
+    end
+    return guids
+end
+
 -- ボタンは「選ばれていなければ最大まで選ぶ / 選ばれていれば外す」。ON/OFF は覚えた値ではなく
 -- **いま素の欄で選ばれているか**で決める(手で外した後に押しても、意図と逆にならない)
 function Continue_reinforce_mat_select(parent, ctrl)
@@ -560,12 +594,18 @@ function Continue_reinforce_mat_select(parent, ctrl)
     if ctrl_name ~= "normal" and ctrl_name ~= "premium" then
         return
     end
-    local now_on = Continue_reinforce_mat_selected(goddess_equip_manager, ctrl_name)
+    local now_on = Continue_reinforce_mat_active(goddess_equip_manager, ctrl_name)
     -- 押していない方は、いま選ばれているかどうかに合わせ直す(自動選択の印だけ残っている状態を消す)
     local other = ctrl_name == "normal" and "premium" or "normal"
     g.continue_reinforce[other .. "_mat"] = g.continue_reinforce[other .. "_mat"] and
-                                               Continue_reinforce_mat_selected(goddess_equip_manager, other)
+                                               Continue_reinforce_mat_active(goddess_equip_manager, other)
     g.continue_reinforce[ctrl_name .. "_mat"] = not now_on
+    if now_on then
+        -- 連続強化の途中で解除したとき、次の選び直しで控えから戻さない
+        for _, guid in ipairs(Continue_reinforce_mat_guids(goddess_equip_manager, ctrl_name)) do
+            g.continue_reinforce.selections[guid] = nil
+        end
+    end
     g.vlog("continue_reinforce: %s を押した 選択中=%s → 自動選択 normal=%s premium=%s", ctrl_name,
         tostring(now_on), tostring(g.continue_reinforce.normal_mat), tostring(g.continue_reinforce.premium_mat))
     Continue_reinforce_apply_mats(goddess_equip_manager, true)
@@ -573,7 +613,7 @@ end
 
 -- 補助剤の選択を決めて、素の GODDESS_MGR_REFORGE_REINFORCE_UPDATE(frame, selections) に渡す。
 -- 自動選択が OFF の種類は、いま選ばれている数をそのまま渡す（手で選んだ分を消さない）。
--- restore を渡すと、選ばれていない補助剤をその個数で選び直す（在庫が足りなければある分だけ）。
+-- restore を渡すと、いまの選択の代わりにその個数で選び直す（在庫が足りなければある分だけ。載っていなければ外す）。
 -- 上限を超えた分は素の SCR_LBTNDOWN_GODDESS_REINFORCE_EXTRA_MAT が切り詰める。
 function Continue_reinforce_apply_mats(goddess_equip_manager, notify, restore)
     if goddess_equip_manager == nil or not Continue_reinforce_is_reinforce_tab(goddess_equip_manager) then
@@ -602,10 +642,12 @@ function Continue_reinforce_apply_mats(goddess_equip_manager, notify, restore)
             local auto = (mat_type == "normal" and g.continue_reinforce.normal_mat) or
                              (mat_type == "premium" and g.continue_reinforce.premium_mat)
             if not auto then
-                if slot:GetSelectCount() > 0 then
-                    selections[guid] = slot:GetSelectCount()
-                elseif restore and restore[guid] then
-                    selections[guid] = math.min(restore[guid], inv_item.count)
+                local amount = slot:GetSelectCount()
+                if restore then
+                    amount = math.min(restore[guid] or 0, inv_item.count)
+                end
+                if amount > 0 then
+                    selections[guid] = amount
                 end
             elseif mat_type == "normal" then
                 local obj = GetIES(inv_item:GetObject())
@@ -646,7 +688,12 @@ function Continue_reinforce_apply_mats(goddess_equip_manager, notify, restore)
         selections[premium_pick.guid] = math.min(premium_pick.count, GET_MAX_PREMIUM_SUB_REVISION_COUNT(use_lv))
     end
     GODDESS_MGR_REFORGE_REINFORCE_UPDATE(goddess_equip_manager, selections)
-    g.vlog("continue_reinforce: 補助剤を選び直した normal=%s(候補 %d 件) premium=%s(候補 %s) higher=%s",
+    local total = 0
+    for _, amount in pairs(selections) do
+        total = total + amount
+    end
+    g.vlog("continue_reinforce: 補助剤を選び直した 合計=%d 控えから=%s normal=%s(候補 %d 件) premium=%s(候補 %s) higher=%s",
+        total, tostring(restore ~= nil),
         tostring(g.continue_reinforce.normal_mat), #normals, tostring(g.continue_reinforce.premium_mat),
         tostring(premium_pick ~= nil), tostring(used_higher_level))
     if notify and used_higher_level then
