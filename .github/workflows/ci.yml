@@ -129,6 +129,9 @@ jobs:
       - name: mini_addons のメニュー横取りテスト
         run: luajit docs/tests/test_mini_addons_menu.lua
 
+      - name: Test Mini Addons frame restoration
+        run: luajit docs/tests/test_mini_addons_frames.lua
+
       # 装備錬成の自動化は 2 秒おきに自分を呼び直す。打ち切り条件が抜けると素材が
       # 尽きた後も要求を送り続け、窓を閉じるまで止まらない（実機では原因に辿り着けない）。
       # 目標到達・素材切れ・窓を閉じた、のどれでも止まることを見る。
