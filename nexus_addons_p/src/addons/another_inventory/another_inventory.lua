@@ -790,7 +790,15 @@ function Another_inventory_weapon_set_current()
     if selected then
         return selected
     end
-    local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine() or 0
+    return Another_inventory_weapon_set_held() or 1
+end
+
+-- 手に持っている武器セット(1 / 2)。分からなければ nil
+function Another_inventory_weapon_set_held()
+    local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine()
+    if line == nil then
+        return nil
+    end
     return line == 1 and 2 or 1
 end
 
@@ -817,7 +825,8 @@ function Another_inventory_weapon_set_repaint(inventory)
 end
 
 -- 右クリックでの装備(素の ITEM_EQUIP_MSG。装備先を決めずに呼ばれる)のうち、一覧を出している間の武器だけ、
--- 選んだ武器セットの部位を渡す。部位は素のドラッグ(STATUS_SLOT_DROP)と同じく枠の名前(RH / RH_SUB …)。
+-- **手に持っていない側の武器セットを選んでいるとき**に、そのセットの部位を渡す。
+-- 部位は素のドラッグ(STATUS_SLOT_DROP)と同じく枠の名前(RH / RH_SUB …)。
 -- それ以外はそのまま素へ渡す
 function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click, ...)
     if slot_name == nil and from_right_click and inv_item then
@@ -845,6 +854,17 @@ function Another_inventory_weapon_spot(inv_item)
     -- (素は手に持っている側のセットへ入れるので、選んだセットと違う側へ行き、
     -- 「主装備を先に着用する必要があります」で弾かれていた)。
     local default = TryGetProp(obj, "DefaultEqpSlot", "None")
+    -- **選んだセットを手に持っているなら素に任せる。** 素は手に持っている側のセットへ入れるので行き先は合い、
+    -- メインか補助かは職や武器の組み合わせを知っているゲーム側が決める(こちらで決めると職ごとの違いで弾かれる)。
+    -- 素に「セットだけ」を指定する渡し方は無いので、持っていない側へ入れるときだけ下で手まで決める
+    local held = Another_inventory_weapon_set_held()
+    if held == set then
+        local main, off = set == 2 and "RH_SUB" or "RH", set == 2 and "LH_SUB" or "LH"
+        g.vlog("another_inventory: 右クリックの武器は素に任せる DefaultEqpSlot=%s 今の %s=%s %s=%s (セット %d を手に持っている)",
+            tostring(default), main, tostring(Another_inventory_weapon_spot_default(main)), off,
+            tostring(Another_inventory_weapon_spot_default(off)), set)
+        return nil
+    end
     local hand = type(default) == "string" and string.match(default, "^(%u%u)") or nil
     local sub = set == 2
     -- ただし "RH LH"(片手剣)は、**選んだセットのメインがダガー・ピストルなら左手へ入れる**。
@@ -859,8 +879,8 @@ function Another_inventory_weapon_spot(inv_item)
     elseif default == "LH RH" and main_default == nil then
         hand = "RH"
     end
-    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s メイン(%s)=%s -> %s (セット %d)",
-        tostring(default), main, tostring(main_default), tostring(hand), set)
+    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s メイン(%s)=%s -> %s (セット %d / 手に持っているのは %s)",
+        tostring(default), main, tostring(main_default), tostring(hand), set, tostring(held))
     if hand == "RH" then
         return sub and "RH_SUB" or "RH"
     elseif hand == "LH" then
