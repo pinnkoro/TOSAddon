@@ -42,6 +42,8 @@ end
 
 local SWORD, DAGGER = "RH LH", "LH RH"
 check("メインが空の片手剣", spot(SWORD), "RH")
+check("メインが空のダガー", spot(DAGGER), "RH")
+check("メインが空の盾(右手に持てない)", spot("LH"), "LH")
 equipped.RH = SWORD
 check("メインが片手剣のときの片手剣(入れ替え)", spot(SWORD), "RH")
 check("メインが片手剣のときのダガー", spot(DAGGER), "LH")
@@ -51,7 +53,9 @@ check("メインがダガーのときの両手武器", spot("RH"), "RH")
 check("メインがダガーのときの盾", spot("LH"), "LH")
 set = 2
 check("セット 2 はセット 1 のメインに左右されない", spot(SWORD), "RH_SUB")
+check("セット 2 のメインが空のダガー", spot(DAGGER), "RH_SUB")
 equipped.RH_SUB = DAGGER
+check("セット 2 のメインが埋まっているダガー", spot(DAGGER), "LH_SUB")
 check("セット 2 のメインがダガーのときの片手剣", spot(SWORD), "LH_SUB")
 
 if failed > 0 then

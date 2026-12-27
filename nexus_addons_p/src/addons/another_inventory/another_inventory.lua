@@ -852,8 +852,12 @@ function Another_inventory_weapon_spot(inv_item)
     -- 「装備をこの位置に着用できません」で弾かれる(利用者のログから)。メインが剣なら今までどおり入れ替える
     local main = sub and "RH_SUB" or "RH"
     local main_default = Another_inventory_weapon_spot_default(main)
+    -- 逆に "LH RH"(ダガー・ピストルなど)は、**メインが空なら右手へ入れる**。メインが空のまま左手を指定すると
+    -- 弾かれ、片手剣もメインに入らない職では、そのセットに 1 本も入れられなくなる(実機のログで確認)
     if default == "RH LH" and main_default == "LH RH" then
         hand = "LH"
+    elseif default == "LH RH" and main_default == nil then
+        hand = "RH"
     end
     g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s メイン(%s)=%s -> %s (セット %d)",
         tostring(default), main, tostring(main_default), tostring(hand), set)
