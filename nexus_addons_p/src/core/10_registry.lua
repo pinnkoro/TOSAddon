@@ -362,9 +362,9 @@ g._nexus_addons_p = {{
     key = "indun_panel",
     category = "content",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = "2.28.0",
-    updated_note_jp = "ショートカットに「住居ヘルパー キューポールへ移動」「ケドラ商団員へ移動(ジェム交換)」を足しました(既定は OFF)",
-    updated_note_en = "Added Move to Housing Helper Kupole and Move to Kedora Merchant (Gem Exchange) shortcuts (off by default)",
+    updated = g.VER_NEXT,
+    updated_note_jp = "パーティに入っていないと、チャレンジやレイドのボタンを押しても入場・自動マッチングの窓が開かなかったのを直しました",
+    updated_note_en = "Fixed the entry / auto-match window not opening from the challenge and raid buttons when not in a party",
     data = {
         use = 0,
         name = "Indun Panel",
