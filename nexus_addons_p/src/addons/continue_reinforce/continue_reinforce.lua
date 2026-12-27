@@ -419,6 +419,11 @@ function Continue_reinforce_ON_REJECTED_REFORGE_REINFORCE_EXEC()
     local was_running = g.continue_reinforce.is_first
     g.continue_reinforce.cancel_pending = false
     Continue_reinforce_reset_loop(frame)
+    -- 素は要求時の選択を戻すので、途中で解除した分が残らないよう控えに合わせる。
+    -- 1 回目が捨てられたときは was_running が false なので、それでは絞らない
+    if g.continue_reinforce.use and g.settings.continue_reinforce.use == 1 then
+        Continue_reinforce_apply_mats(frame, false, g.continue_reinforce.selections)
+    end
     g.vlog("continue_reinforce: 強化の要求がサーバーに届かず捨てられた (ON_REJECTED)。連続強化中=%s", tostring(was_running))
 end
 

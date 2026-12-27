@@ -116,6 +116,20 @@ busy = false
 Continue_reinforce_apply_mats(frame, false, cr.selections)
 check("補助剤: 演出中に解除した分も選び直さない", passed.n, nil)
 
+-- 要求が捨てられると、素は要求時の選択（ここでは premium 2 個）を戻してから知らせてくる
+frame.StopUpdateScript = function() end
+ui = { GetFrame = function() return frame end }
+g.settings = { continue_reinforce = { use = 1 } }
+slots = { make_slot("n", "normal", 9, 3), make_slot("p", "premium", 9, 2) }
+cr.selections = { n = 3, p = 2 }
+cr.normal_mat, cr.premium_mat, cr.is_first = false, true, false
+busy = true
+press("premium")
+busy, passed = false, {}
+Continue_reinforce_ON_REJECTED_REFORGE_REINFORCE_EXEC()
+check("補助剤: 1 回目の要求が捨てられても、解除した分は戻さない", passed.p, nil)
+check("補助剤: 要求が捨てられても、手で選んだ分は残す", passed.n, 3)
+
 slots = { make_slot("n", "normal", 9, 1) }
 Continue_reinforce_apply_mats(frame, false)
 check("補助剤: 控えを渡さなければ、いまの選択を保つ", passed.n, 1)
