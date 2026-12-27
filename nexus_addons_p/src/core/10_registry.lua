@@ -482,7 +482,7 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = g.VER_NEXT,
+    updated = "2.33.0",
     updated_note_jp = "設定画面を追加し、確認の省略などを項目ごとに ON / OFF できるようにしました（今までの機能は ON のままです）。女神の証ショップなどで、回数を変えたときの材料の自動登録と、確認画面を飛ばしてすぐ交換する機能も選べます（この 2 つは最初は OFF）",
     updated_note_en = "Added a settings window where each feature can be turned ON / OFF (existing ones stay ON). In the exchange shops you can also turn on automatic material registration when the count changes, and trading at once without the confirmation (these two are OFF by default)",
     data = {
