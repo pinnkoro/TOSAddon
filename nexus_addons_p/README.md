@@ -253,7 +253,7 @@ norisan さんの [Nexus Addons](https://github.com/ajinorisan/TOSAddon-public) 
 | [Ancient Monster Bookshelf](src/addons/ancient_monster_bookshelf/README.md) | **未完成のため無効**（アシスターカードの一括合成） |
 | [Login Bonus Control](src/addons/login_bonus_control/README.md) | ログインボーナスの画面をキャラごとに「表示する / 表示しない / 自動で受け取る」から選ぶ |
 | [Mini Addons](src/addons/mini_addons/README.md) | 細かい便利機能 60 種類以上の詰め合わせ（機能ごとに ON/OFF） |
-| [No Check](src/addons/no_check/README.md) | 各種確認ダイアログを省略。アイテム連続使用フレームとゴミ箱フレームを追加 |
+| [No Check](src/addons/no_check/README.md) | 各種確認ダイアログを省略。アイテム連続使用フレームとゴミ箱フレームを追加。交換ショップの材料の自動登録と確認画面の省略 |
 | [Tavern of Soul](src/addons/tavern_of_soul/README.md) | アイテム・バフ・スキル・モンスターの ID を逆引きする簡易検索 |
 ---
 
@@ -287,6 +287,12 @@ Nexus Addons P は本家をリネームした派生版のため、**両方を同
 <details>
 <summary>更新履歴 (Nexus Addons P)</summary>
 
+* **v2.33.0**
+  * Mini Addons: 女神の証ショップなどで、交換回数の `−` / `+` を押しても表示が変わらなかったのを直しました（2026-12-25 のゲームのアップデートから）。
+    「各商店のコイン上限を99999に」は、新しいショップ画面ではゲーム側が 1 回 9999 までしか受け付けないため、効かなくなりました（設定の文言にも書きました）。
+  * No Check: 設定画面を追加し、確認の省略などを**項目ごとに ON / OFF** できるようにしました（今までの機能は ON のままです）。
+    女神の証ショップなどで、交換回数を変えたときに材料を自動で登録する機能と、
+    「交換内訳確認」を押したら次の確認画面を出さずに交換する機能も選べます（この 2 つは最初は OFF です）。
 * **v2.32.0**
   * Indun Panel: パーティに入っていないと、チャレンジやレイドのボタンを押しても入場・自動マッチングの窓が開かなかったのを直しました（2026-12-25 のゲームのアップデートから）。
   * Continue Reinforce: **目標の強化値を指定できるようにしました。** 操作パネルの「目標強化値」に入れると、

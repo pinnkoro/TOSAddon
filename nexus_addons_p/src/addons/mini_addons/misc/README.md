@@ -16,7 +16,7 @@
 | [craft.lua](craft.lua) | `auto_craft` | アイテム製造時に材料を自動でセットする |
 | [fps_option.lua](fps_option.lua) | — | システムオプションの FPS を手入力できるようにする |
 | [vakarine_notice.lua](vakarine_notice.lua) | `vakarine` | レイドでヴァカリネ装備を他人に知らせる |
-| [coin_shop.lua](coin_shop.lua) | `coin_count` | 各コイン商店の購入数上限を 99999 まで広げる |
+| [coin_shop.lua](coin_shop.lua) | `coin_count` | 各コイン商店の購入数上限を 99999 まで広げる。2026-12-25 からの新しいショップ画面では、素が 9999 回までしか受け付けないので素に任せる |
 | [indun_enter.lua](indun_enter.lua) | `under_staff` / `velnice` | 4 人以下の入場確認をスキップ。ヴェルニケの前回の階層を覚える |
 | [equip_upgrade.lua](equip_upgrade.lua) | `status_upgrade` | 装備錬成（武器防具のステータス付与）を自動化する |
 | [ability_sort.lua](ability_sort.lua) | `ability_sort` | スキルと特性のウィンドウで、特性をスキル順に並べ直す（素が作った行を `SetPos` で動かすだけ） |

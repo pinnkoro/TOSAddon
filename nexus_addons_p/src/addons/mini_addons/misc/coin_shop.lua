@@ -1,10 +1,24 @@
 -- コインショップの数値を拡張
+--
+-- **素の戻り値(確定した回数)を必ず返すこと。** 呼び出し元の EARTHTOWERSHOP_CHANGECOUNT は、
+-- これで受取数と必要数を計算してから画面下の交換回数(dockCount)を合わせる。nil を返すと計算で落ち、
+-- 裏の回数だけが増えて表示が変わらない(材料登録などで再同期されるまで古いまま)。
+--
+-- 2026-12-25 からの新しいショップ画面(ledgerMaterialsTitle を持つ行)では、設定が ON でも素に任せる。
+-- 素の LEDGER_RECEIPT が 9999 回を超える交換を受け付けず、入力欄も 4 桁までなので、
+-- 上限だけ外すと「入力できるのに交換できない」になる。
 function Mini_addons_EARTHTOWERSHOP_CHANGECOUNT_NUM_CHANGE(ctrlset, change)
-    if g.settings.coin_count ~= 1 then
-        if g.FUNCS["EARTHTOWERSHOP_CHANGECOUNT_NUM_CHANGE"] then
-            g.FUNCS["EARTHTOWERSHOP_CHANGECOUNT_NUM_CHANGE"](ctrlset, change)
+    local is_ledger = ctrlset:GetChild("ledgerMaterialsTitle") ~= nil
+    if g.settings.coin_count ~= 1 or is_ledger then
+        local origin = g.FUNCS["EARTHTOWERSHOP_CHANGECOUNT_NUM_CHANGE"]
+        if not origin then
+            core_g.vlog("{#FF6347}coin_shop: 素の EARTHTOWERSHOP_CHANGECOUNT_NUM_CHANGE の控えが無い{/}")
+            return 0
         end
-        return
+        local count = origin(ctrlset, change)
+        core_g.vlog("coin_shop: 素に任せる row=%s change=%s count=%s ledger=%s coin_count=%s", ctrlset:GetName(),
+            tostring(change), tostring(count), tostring(is_ledger), tostring(g.settings.coin_count))
+        return count
     end
     local recipe_cls = GetClass("ItemTradeShop", ctrlset:GetName())
     local edit_item_count = GET_CHILD_RECURSIVELY(ctrlset, "itemcount")
