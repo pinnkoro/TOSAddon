@@ -134,6 +134,17 @@ slots = { make_slot("n", "normal", 9, 1) }
 Continue_reinforce_apply_mats(frame, false)
 check("補助剤: 控えを渡さなければ、いまの選択を保つ", passed.n, 1)
 
+-- 止まっているときのボタン。欄に選択が残っていても、もう一度押せば外れる
+slots = { make_slot("n", "normal", 9, 3), make_slot("p", "premium", 9, 1) }
+cr.selections = {}
+cr.normal_mat, cr.premium_mat = true, false
+press("normal")
+check("補助剤: 止まっているときに押すと解除される", passed.n, nil)
+check("補助剤: 解除しても、手で選んだもう一方は残る", passed.p, 1)
+slots = { make_slot("n", "normal", 9, 0), make_slot("p", "premium", 9, 1) }
+press("normal")
+check("補助剤: 外れた状態で押すと最大まで選ぶ", passed.n, 3)
+
 if failed > 0 then
     print(string.format("FAILED: %d 件", failed))
     os.exit(1)

@@ -613,14 +613,16 @@ function Continue_reinforce_mat_select(parent, ctrl)
     end
     g.vlog("continue_reinforce: %s を押した 選択中=%s → 自動選択 normal=%s premium=%s", ctrl_name,
         tostring(now_on), tostring(g.continue_reinforce.normal_mat), tostring(g.continue_reinforce.premium_mat))
-    Continue_reinforce_apply_mats(goddess_equip_manager, true)
+    -- 解除した種類は欄にまだ選ばれたまま残っている。そのまま渡すと「手で選んだ分」として選び直してしまう
+    Continue_reinforce_apply_mats(goddess_equip_manager, true, nil, now_on and ctrl_name or nil)
 end
 
 -- 補助剤の選択を決めて、素の GODDESS_MGR_REFORGE_REINFORCE_UPDATE(frame, selections) に渡す。
 -- 自動選択が OFF の種類は、いま選ばれている数をそのまま渡す（手で選んだ分を消さない）。
 -- restore を渡すと、いまの選択の代わりにその個数で選び直す（在庫が足りなければある分だけ。載っていなければ外す）。
 -- 上限を超えた分は素の SCR_LBTNDOWN_GODDESS_REINFORCE_EXTRA_MAT が切り詰める。
-function Continue_reinforce_apply_mats(goddess_equip_manager, notify, restore)
+-- drop_type を渡すと、その種類（"normal" / "premium"）の選択を外す。
+function Continue_reinforce_apply_mats(goddess_equip_manager, notify, restore, drop_type)
     if goddess_equip_manager == nil or not Continue_reinforce_is_reinforce_tab(goddess_equip_manager) then
         return
     end
@@ -651,7 +653,7 @@ function Continue_reinforce_apply_mats(goddess_equip_manager, notify, restore)
                 if restore then
                     amount = math.min(restore[guid] or 0, inv_item.count)
                 end
-                if amount > 0 then
+                if amount > 0 and mat_type ~= drop_type then
                     selections[guid] = amount
                 end
             elseif mat_type == "normal" then
