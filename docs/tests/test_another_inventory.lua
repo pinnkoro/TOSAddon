@@ -133,6 +133,39 @@ check("分けなければ 1 つのまま", mineral("misc_ore22"), "Craft/Materia
 Another_inventory_cat_set_split("Entry/None", true)
 check("細目の無い分類は割れない", S().cat_split["Entry/None"], nil)
 
+print("名前を変えたとき")
+reset()
+cat = Another_inventory_cat_create()
+Another_inventory_cat_set("Entry/None", cat)
+Another_inventory_cat_set_split("Equip/Weapon", true)
+Another_inventory_cat_set("Equip/Weapon/Sword", cat)
+do
+    local function ctrl(text)
+        return {
+            text = text,
+            SetText = function(self, t) self.text = t end,
+            GetText = function(self) return self.text end,
+            GetUserValue = function() return cat end
+        }
+    end
+    local ctrls = {
+        cat_name_edit = ctrl("周回用"),
+        ["cat_name_" .. cat] = ctrl("古い"),
+        cat_at_Entry_None = ctrl("古い"),
+        cat_at_Equip_Weapon_Sword = ctrl("古い"),
+        cat_at_Craft_Recipe = ctrl("別のカテゴリ")
+    }
+    local frame = {GetChild = function(_, name) return ctrls[name] end}
+    _G.AUTO_CAST = function() end
+    _G.GET_CHILD_RECURSIVELY = function(_, name) return ctrls[name] end
+    check("変わった", Another_inventory_cat_commit_name(frame), true)
+    check("左の行", ctrls["cat_name_" .. cat].text, "{ol}{s15}周回用")
+    check("右の行き先", ctrls.cat_at_Entry_None.text, "{ol}{s13}{#99DDFF}→ 周回用")
+    check("細目の行き先", ctrls.cat_at_Equip_Weapon_Sword.text, "{ol}{s13}{#99DDFF}→ 周回用")
+    check("ほかのカテゴリは触らない", ctrls.cat_at_Craft_Recipe.text, "別のカテゴリ")
+    check("2 度目は変わらない", Another_inventory_cat_commit_name(frame), false)
+end
+
 print("細目の表")
 for leaf, parts in pairs(g.AINV_LEAF_PARTS) do
     local ids, cats = {}, {}

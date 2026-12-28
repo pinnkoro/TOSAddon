@@ -531,7 +531,12 @@ end
 
 function Another_inventory_cat_open()
     local name = addon_name_lower .. g.AINV_CAT_FRAME
-    local w, h = g.AINV_CAT_LEFT_W + g.AINV_CAT_RIGHT_W + 30, g.AINV_CAT_H
+    -- 開いたままもう一度開かれたら組み直しになるので、打ちかけの名前を先に取り込む
+    local opened = Another_inventory_cat_frame()
+    if opened and Another_inventory_cat_commit_name(opened) then
+        Another_inventory_cat_changed("名前(開き直し)")
+    end
+    local w, h =g.AINV_CAT_LEFT_W + g.AINV_CAT_RIGHT_W + 30, g.AINV_CAT_H
     local frame = ui.CreateNewFrame("notice_on_pc", name, 0, 0, 10, 10)
     AUTO_CAST(frame)
     g.block_click_through(frame)
@@ -751,8 +756,39 @@ function Another_inventory_cat_leaf_row(parent, leaf, x, y, selected)
     check:SetEventScriptArgString(ui.LBUTTONUP, leaf)
     -- 元と違うカテゴリに入っているものは、今どこに入っているかを出す
     if current ~= tag then
-        Another_inventory_cat_text(parent, "cat_at_" .. name, 235, y + 3,
-            "{ol}{s13}{#99DDFF}→ " .. Another_inventory_cat_label(current))
+        -- 分類の名前が長ければ右へずらす。「分ける」のボタンや枠の端に届く分は省略する
+        local at_x = math.max(235, x + check:GetWidth() + 8)
+        local right = g.AINV_CAT_RIGHT_W - (g.AINV_LEAF_PARTS[leaf] and 108 or 30)
+        local at = parent:CreateOrGetControl("richtext", "cat_at_" .. name, at_x, y + 3, math.max(20, right - at_x), 20)
+        AUTO_CAST(at)
+        at:SetTextFixWidth(1)
+        at:EnableTextOmitByWidth(1)
+        at:EnableHitTest(0)
+        at:SetText(Another_inventory_cat_at_text(current))
+    end
+end
+
+function Another_inventory_cat_at_text(cat)
+    return "{ol}{s13}{#99DDFF}→ " .. Another_inventory_cat_label(cat)
+end
+
+-- 名前を変えたカテゴリに入っている分類の「→ カテゴリ名」を書き換える(画面は組み直さない)
+function Another_inventory_cat_refresh_at(frame, cat)
+    local function refresh(leaf)
+        if Another_inventory_cat_of(leaf) == cat then
+            local at = GET_CHILD_RECURSIVELY(frame, "cat_at_" .. Another_inventory_ctrl_name(leaf))
+            if at then
+                at:SetText(Another_inventory_cat_at_text(cat))
+            end
+        end
+    end
+    for _, entry in ipairs(Another_inventory_cat_catalog()) do
+        for _, leaf in ipairs(entry.leaves) do
+            refresh(leaf)
+            for _, part in ipairs(g.AINV_LEAF_PARTS[leaf] or {}) do
+                refresh(leaf .. "/" .. part.id)
+            end
+        end
     end
 end
 
@@ -856,6 +892,7 @@ function Another_inventory_cat_commit_name(frame)
     if row then
         row:SetText(Another_inventory_cat_row_text(cat))
     end
+    Another_inventory_cat_refresh_at(frame, cat)
     return true
 end
 
