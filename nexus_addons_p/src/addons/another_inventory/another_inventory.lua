@@ -13,6 +13,7 @@
 --   * 分類は素のフィルタと同じ INV_GET_ITEM_TAG(shared.ipf/script/inventory_item_tags.lua)。
 --     大見出し = タグ、小見出し = 小分類。並びと見出しの名前は Another Warehouse と同じもの
 --     (g.AWH_TAG_DETAILS / Another_warehouse_tag_label)を使う。
+--     大見出しの並びと中身は利用者が組み替えられる(another_inventory_category.lua)。
 --   * 枠の中身は素のインベントリと同じ関数で作る(UPDATE_INVENTORY_SLOT / INV_ICON_SETINFO)。
 --     右クリックでの使用・装備、ツールチップ、ほかの窓へのドラッグは素の枠と同じ経路を通る。
 --   * 一覧の中での並べ替え(枠どうしのドラッグ)はしない。素の INVENTORY_ON_DROP は
@@ -162,6 +163,7 @@ function another_inventory_on_init()
     AUTO_CAST(btn)
     btn:SetSkinName("test_pvp_btn")
     btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_toggle")
+    btn:SetEventScript(ui.RBUTTONUP, "Another_inventory_cat_open")
     Another_inventory_update_button()
     g.inventory_toolbar_layout()
     -- 品物が動いたら一覧を作り直す(一覧を出しているときだけ)
@@ -226,9 +228,11 @@ function Another_inventory_update_button()
     btn:SetColorTone(on and "FFFFFFFF" or "FFAAAAAA")
     btn:SetTextTooltip(g.lang == "Japanese" and
                            ("{ol}[Another Inventory]{nl}" ..
-                               (on and "クリック: バッグ表示に戻す" or "クリック: カテゴリ別の一覧で表示")) or
+                               (on and "クリック: バッグ表示に戻す" or "クリック: カテゴリ別の一覧で表示") ..
+                               "{nl}右クリック: カテゴリの設定") or
                            ("{ol}[Another Inventory]{nl}" ..
-                               (on and "Click: back to the bag view" or "Click: show as a category list")))
+                               (on and "Click: back to the bag view" or "Click: show as a category list") ..
+                               "{nl}Right-click: category settings"))
 end
 
 function Another_inventory_toggle()
@@ -985,7 +989,8 @@ end
 function Another_inventory_paint_jump(jump)
     -- 絵は旧来のインベントリのタブ絵(g.INV_TAG_ICONS。Another Warehouse の左のタブと同じ)
     for i, entry in ipairs(g.another_inventory_jump_tags or {}) do
-        local pic = g.inv_tag_icon_tab(jump, "ainv_jump_" .. entry.tag, 2, (i - 1) * g.AINV_JUMP_STEP, entry.tag,
+        local pic = g.inv_tag_icon_tab(jump, "ainv_jump_" .. entry.tag, 2, (i - 1) * g.AINV_JUMP_STEP,
+            Another_inventory_cat_icon(entry.tag),
             g.another_inventory_jumped == entry.tag, string.format("%s (%d)", entry.label, entry.count))
         pic:SetEventScript(ui.LBUTTONUP, "Another_inventory_jump_click")
         pic:SetEventScriptArgString(ui.LBUTTONUP, entry.tag)
@@ -1284,6 +1289,8 @@ function Another_inventory_build(view, to_top)
     end
     -- 品物を集める
     local groups = {}
+    local cats = {} -- 分類 → カテゴリ(品物ごとに引き直さない)
+    g.another_inventory_seen_leaves = g.another_inventory_seen_leaves or {}
     local total, shown, relics = 0, 0, 0
     local inv_list = session.GetInvItemList()
     local guids = inv_list:GetGuidList()
@@ -1309,19 +1316,26 @@ function Another_inventory_build(view, to_top)
                 local name = Another_inventory_item_name(item_cls)
                 if Another_inventory_match(item_cls, tag, vanilla_detail, cap, filter, filter_detail) then
                     shown = shown + 1
-                    local group = groups[tag]
+                    -- 分類(と細目)を決めてから、入れるカテゴリを引く。既定ではカテゴリ = タグ
+                    local leaf = Another_inventory_leaf_of(item_cls, tag, detail)
+                    g.another_inventory_seen_leaves[leaf] = true
+                    local cat = cats[leaf]
+                    if not cat then
+                        cat = Another_inventory_cat_of(leaf)
+                        cats[leaf] = cat
+                    end
+                    local group = groups[cat]
                     if not group then
                         group = {
                             count = 0,
                             details = {}
                         }
-                        groups[tag] = group
+                        groups[cat] = group
                     end
-                    local dkey = detail or false
-                    local list = group.details[dkey]
+                    local list = group.details[leaf]
                     if not list then
                         list = {}
-                        group.details[dkey] = list
+                        group.details[leaf] = list
                     end
                     list[#list + 1] = {
                         item = inv_item,
@@ -1349,51 +1363,47 @@ function Another_inventory_build(view, to_top)
     local header_y = {}
     local y = 4
     local slotsets = 0
-    for _, tag in ipairs(Another_inventory_tag_order()) do
-        local group = groups[tag]
+    for _, cat in ipairs(Another_inventory_cat_order()) do
+        local group = groups[cat]
         if group then
-            local is_collapsed = collapsed[tag] == true
-            header_y[tag] = math.max(0, y - 4)
+            local is_collapsed = collapsed[cat] == true
+            local cat_label = Another_inventory_cat_label(cat)
+            header_y[cat] = math.max(0, y - 4)
             jump_tags[#jump_tags + 1] = {
-                tag = tag,
-                label = Another_inventory_label(tag),
+                tag = cat,
+                label = cat_label,
                 count = group.count
             }
-            Another_inventory_header(view, "ainv_h_" .. tag, y, 4, width, g.AINV_HEADER_H,
-                string.format("%s (%d)", Another_inventory_label(tag), group.count), tag, is_collapsed, 18)
+            Another_inventory_header(view, "ainv_h_" .. cat, y, 4, width, g.AINV_HEADER_H,
+                string.format("%s (%d)", cat_label, group.count), cat, is_collapsed, 18)
             y = y + g.AINV_HEADER_H
             if not is_collapsed then
-                local details = {}
-                for dkey, _ in pairs(group.details) do
-                    details[#details + 1] = dkey
+                local leaves = {}
+                for leaf, _ in pairs(group.details) do
+                    leaves[#leaves + 1] = leaf
                 end
-                table.sort(details, function(a, b)
-                    local oa = a and Another_inventory_detail_order(tag, a) or 0
-                    local ob = b and Another_inventory_detail_order(tag, b) or 0
-                    if oa ~= ob then
-                        return oa < ob
-                    end
-                    return tostring(a) < tostring(b)
+                table.sort(leaves, function(a, b)
+                    return Another_inventory_leaf_before(a, b, cat)
                 end)
-                for _, dkey in ipairs(details) do
-                    local list = group.details[dkey]
-                    table.sort(list, Another_inventory_relic_detail_slot(dkey) and Another_inventory_relic_before or
+                for _, leaf in ipairs(leaves) do
+                    local list = group.details[leaf]
+                    local leaf_tag, detail = Another_inventory_leaf_split(leaf)
+                    local ctrl_name = Another_inventory_ctrl_name(leaf)
+                    table.sort(list, Another_inventory_relic_detail_slot(detail) and Another_inventory_relic_before or
                         Another_inventory_before)
-                    local sub_key = tag .. "/" .. tostring(dkey or "None")
                     local sub_collapsed = false
                     -- 小分類の無いタグ(入場券・コインなど)は、同じ名前の見出しを 2 段続けて出さない
-                    if dkey then
-                        sub_collapsed = collapsed[sub_key] == true
-                        Another_inventory_header(view, "ainv_sh_" .. tag .. "_" .. dkey, y, 4 + g.AINV_INDENT,
+                    if detail or leaf_tag ~= cat then
+                        sub_collapsed = collapsed[leaf] == true
+                        Another_inventory_header(view, "ainv_sh_" .. ctrl_name, y, 4 + g.AINV_INDENT,
                             width - g.AINV_INDENT, g.AINV_SUB_HEADER_H,
-                            string.format("%s (%d)", Another_inventory_detail_label(dkey), #list), sub_key,
+                            string.format("%s (%d)", Another_inventory_leaf_label(leaf, cat), #list), leaf,
                             sub_collapsed, 16)
                         y = y + g.AINV_SUB_HEADER_H
                     end
                     if not sub_collapsed then
-                        local slotset = Another_inventory_make_slotset(view, "ainv_ss_" .. tag .. "_" ..
-                                                                         tostring(dkey or "None"), 4 + g.AINV_INDENT,
-                            y, slot_size, cols, spc, #list)
+                        local slotset = Another_inventory_make_slotset(view, "ainv_ss_" .. ctrl_name, 4 + g.AINV_INDENT, y,
+                            slot_size, cols, spc, #list)
                         for i, entry in ipairs(list) do
                             Another_inventory_fill_slot(inventory, slotset:GetSlotByIndex(i - 1), entry.item, entry.cls)
                         end

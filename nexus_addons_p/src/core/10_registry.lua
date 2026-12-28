@@ -106,18 +106,23 @@ g._nexus_addons_p = {{
     key = "another_inventory",
     category = "storage",
     since = "2.29.0",
-    updated = "2.33.1",
-    updated_note_jp = "メインにダガーやピストルを装備しているとき、片手剣を右クリックで補助へ装備できるようにしました。メインが空のときに、ダガーやピストルを右クリックで装備できなかったのも直しました",
-    updated_note_en = "Right-clicking a one-handed sword now equips it in the off hand when the main hand holds a dagger or pistol. Daggers and pistols now go to the main hand when it is empty",
+    updated = g.VER_NEXT,
+    updated_note_jp = "カテゴリの並び順を変えたり、自分でカテゴリを作って分類を割り当てたりできるようにしました(⚙ またはインベントリのボタンの右クリック)",
+    updated_note_en = "You can now reorder categories, create your own and assign classes to them (gear button, or right-click the inventory button)",
     data = {
         use = 0,
         name = "Another Inventory",
         frame_use = false,
-        config_func = "",
+        config_func = "Another_inventory_cat_open",
         old_init_func = "",
         list_mode = 0, -- 1 = カテゴリ別の一覧で表示中(タイトル帯のボタンで切り替え)
         equip_view = "equip", -- 一覧の上の枠: "equip" = 装備 / "look" = 外見(ヘアコスなど)
-        collapsed = {} -- 畳んだ見出し(タグ / "タグ/小分類" → true)
+        collapsed = {}, -- 畳んだ見出し(カテゴリ / 分類のキー "タグ/小分類" → true)
+        -- カテゴリの組み替え(another_inventory_category.lua の冒頭)。既定から変えたものだけを持つ
+        cat_order = {},
+        cat_custom = {},
+        cat_assign = {},
+        cat_split = {}
     }
 }, {
     key = "always_status",
