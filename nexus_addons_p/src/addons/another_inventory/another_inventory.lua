@@ -13,6 +13,7 @@
 --   * 分類は素のフィルタと同じ INV_GET_ITEM_TAG(shared.ipf/script/inventory_item_tags.lua)。
 --     大見出し = タグ、小見出し = 小分類。並びと見出しの名前は Another Warehouse と同じもの
 --     (g.AWH_TAG_DETAILS / Another_warehouse_tag_label)を使う。
+--     大見出しの並びと中身は利用者が組み替えられる(another_inventory_category.lua)。
 --   * 枠の中身は素のインベントリと同じ関数で作る(UPDATE_INVENTORY_SLOT / INV_ICON_SETINFO)。
 --     右クリックでの使用・装備、ツールチップ、ほかの窓へのドラッグは素の枠と同じ経路を通る。
 --   * 一覧の中での並べ替え(枠どうしのドラッグ)はしない。素の INVENTORY_ON_DROP は
@@ -162,6 +163,7 @@ function another_inventory_on_init()
     AUTO_CAST(btn)
     btn:SetSkinName("test_pvp_btn")
     btn:SetEventScript(ui.LBUTTONUP, "Another_inventory_toggle")
+    btn:SetEventScript(ui.RBUTTONUP, "Another_inventory_cat_open")
     Another_inventory_update_button()
     g.inventory_toolbar_layout()
     -- 品物が動いたら一覧を作り直す(一覧を出しているときだけ)
@@ -226,9 +228,11 @@ function Another_inventory_update_button()
     btn:SetColorTone(on and "FFFFFFFF" or "FFAAAAAA")
     btn:SetTextTooltip(g.lang == "Japanese" and
                            ("{ol}[Another Inventory]{nl}" ..
-                               (on and "クリック: バッグ表示に戻す" or "クリック: カテゴリ別の一覧で表示")) or
+                               (on and "クリック: バッグ表示に戻す" or "クリック: カテゴリ別の一覧で表示") ..
+                               "{nl}右クリック: カテゴリの設定") or
                            ("{ol}[Another Inventory]{nl}" ..
-                               (on and "Click: back to the bag view" or "Click: show as a category list")))
+                               (on and "Click: back to the bag view" or "Click: show as a category list") ..
+                               "{nl}Right-click: category settings"))
 end
 
 function Another_inventory_toggle()
@@ -790,7 +794,15 @@ function Another_inventory_weapon_set_current()
     if selected then
         return selected
     end
-    local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine() or 0
+    return Another_inventory_weapon_set_held() or 1
+end
+
+-- 手に持っている武器セット(1 / 2)。分からなければ nil
+function Another_inventory_weapon_set_held()
+    local line = quickslot and quickslot.GetActiveWeaponLine and quickslot.GetActiveWeaponLine()
+    if line == nil then
+        return nil
+    end
     return line == 1 and 2 or 1
 end
 
@@ -817,7 +829,8 @@ function Another_inventory_weapon_set_repaint(inventory)
 end
 
 -- 右クリックでの装備(素の ITEM_EQUIP_MSG。装備先を決めずに呼ばれる)のうち、一覧を出している間の武器だけ、
--- 選んだ武器セットの部位を渡す。部位は素のドラッグ(STATUS_SLOT_DROP)と同じく枠の名前(RH / RH_SUB …)。
+-- **手に持っていない側の武器セットを選んでいるとき**に、そのセットの部位を渡す。
+-- 部位は素のドラッグ(STATUS_SLOT_DROP)と同じく枠の名前(RH / RH_SUB …)。
 -- それ以外はそのまま素へ渡す
 function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click, ...)
     if slot_name == nil and from_right_click and inv_item then
@@ -827,8 +840,46 @@ function Another_inventory_ITEM_EQUIP_MSG(inv_item, slot_name, from_right_click,
                 tostring(Another_inventory_weapon_set_selected()), spot)
             slot_name = spot
         end
+        Another_inventory_weapon_report(inv_item, spot)
     end
     return g.FUNCS["ITEM_EQUIP_MSG"](inv_item, slot_name, from_right_click, ...)
+end
+
+-- 右クリックした武器が結局どの部位に入ったかをログに残す(バッグ表示のときも出す)。
+-- 素の item.Equip がどのセットのどちらの手へ入れるかは Lua から読めないので、前後の中身で見分ける
+function Another_inventory_weapon_report(inv_item, spot)
+    local default = TryGetProp(GetIES(inv_item:GetObject()), "DefaultEqpSlot", "None")
+    if type(default) ~= "string" or not string.match(default, "^[RL]H") then
+        return
+    end
+    g.vlog("another_inventory: 右クリックの武器 前 %s#%s DefaultEqpSlot=%s 指定=%s 選択中=%s 手に持っている=%s 中身 %s",
+        tostring(TryGetProp(GetIES(inv_item:GetObject()), "ClassName", "None")),
+        string.sub(tostring(inv_item:GetIESID()), -5), default, tostring(spot),
+tostring(Another_inventory_weapon_set_selected()), tostring(Another_inventory_weapon_set_held()),
+        Another_inventory_weapon_spots_text())
+    ReserveScript(string.format("Another_inventory_weapon_report_after(%q)", inv_item:GetIESID()), 1)
+end
+
+function Another_inventory_weapon_report_after(guid)
+    local landed = nil
+    for _, spot in ipairs({"RH", "LH", "RH_SUB", "LH_SUB"}) do
+        local equipped = session.GetEquipItemBySpot(item.GetEquipSpotNum(spot))
+        if equipped and equipped:GetIESID() == guid then
+            landed = spot
+        end
+    end
+    g.vlog("another_inventory: 右クリックの武器 後 #%s 入った部位=%s 中身 %s", string.sub(guid, -5),
+        tostring(landed or "なし"), Another_inventory_weapon_spots_text())
+end
+
+function Another_inventory_weapon_spots_text()
+    local texts = {}
+    for _, spot in ipairs({"RH", "LH", "RH_SUB", "LH_SUB"}) do
+        local equipped = session.GetEquipItemBySpot(item.GetEquipSpotNum(spot))
+        texts[#texts + 1] = string.format("%s=[%s#%s]", spot, tostring(Another_inventory_weapon_spot_default(spot)),
+            equipped and string.sub(tostring(equipped:GetIESID()), -5) or "-")
+    end
+    return table.concat(texts, " ")
 end
 
 function Another_inventory_weapon_spot(inv_item)
@@ -845,6 +896,17 @@ function Another_inventory_weapon_spot(inv_item)
     -- (素は手に持っている側のセットへ入れるので、選んだセットと違う側へ行き、
     -- 「主装備を先に着用する必要があります」で弾かれていた)。
     local default = TryGetProp(obj, "DefaultEqpSlot", "None")
+    -- **選んだセットを手に持っているなら素に任せる。** 素は手に持っている側のセットへ入れるので行き先は合い、
+    -- メインか補助かは職や武器の組み合わせを知っているゲーム側が決める(こちらで決めると職ごとの違いで弾かれる)。
+    -- 素に「セットだけ」を指定する渡し方は無いので、持っていない側へ入れるときだけ下で手まで決める
+    local held = Another_inventory_weapon_set_held()
+    if held == set then
+        local main, off = set == 2 and "RH_SUB" or "RH", set == 2 and "LH_SUB" or "LH"
+        g.vlog("another_inventory: 右クリックの武器は素に任せる DefaultEqpSlot=%s 今の %s=%s %s=%s (セット %d を手に持っている)",
+            tostring(default), main, tostring(Another_inventory_weapon_spot_default(main)), off,
+            tostring(Another_inventory_weapon_spot_default(off)), set)
+        return nil
+    end
     local hand = type(default) == "string" and string.match(default, "^(%u%u)") or nil
     local sub = set == 2
     -- ただし "RH LH"(片手剣)は、**選んだセットのメインがダガー・ピストルなら左手へ入れる**。
@@ -853,14 +915,16 @@ function Another_inventory_weapon_spot(inv_item)
     local main = sub and "RH_SUB" or "RH"
     local main_default = Another_inventory_weapon_spot_default(main)
     -- 逆に "LH RH"(ダガー・ピストルなど)は、**メインが空なら右手へ入れる**。メインが空のまま左手を指定すると
-    -- 弾かれ、片手剣もメインに入らない職では、そのセットに 1 本も入れられなくなる(実機のログで確認)
+    -- 弾かれ、片手剣もメインに入らない職では、そのセットに 1 本も入れられなくなる(実機のログで確認)。
+    -- **メインも "LH RH" なら右手の入れ替えにする。** メインにダガーを持つ職は補助にダガーを持てず、
+    -- 補助が空でも「装備をこの位置に着用できません」で弾かれる(実機のログで確認)
     if default == "RH LH" and main_default == "LH RH" then
         hand = "LH"
-    elseif default == "LH RH" and main_default == nil then
+    elseif default == "LH RH" and (main_default == nil or main_default == "LH RH") then
         hand = "RH"
     end
-    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s メイン(%s)=%s -> %s (セット %d)",
-        tostring(default), main, tostring(main_default), tostring(hand), set)
+    g.vlog("another_inventory: 右クリックの部位 DefaultEqpSlot=%s メイン(%s)=%s -> %s (セット %d / 手に持っているのは %s)",
+        tostring(default), main, tostring(main_default), tostring(hand), set, tostring(held))
     if hand == "RH" then
         return sub and "RH_SUB" or "RH"
     elseif hand == "LH" then
@@ -985,7 +1049,8 @@ end
 function Another_inventory_paint_jump(jump)
     -- 絵は旧来のインベントリのタブ絵(g.INV_TAG_ICONS。Another Warehouse の左のタブと同じ)
     for i, entry in ipairs(g.another_inventory_jump_tags or {}) do
-        local pic = g.inv_tag_icon_tab(jump, "ainv_jump_" .. entry.tag, 2, (i - 1) * g.AINV_JUMP_STEP, entry.tag,
+        local pic = g.inv_tag_icon_tab(jump, "ainv_jump_" .. entry.tag, 2, (i - 1) * g.AINV_JUMP_STEP,
+            Another_inventory_cat_icon(entry.tag),
             g.another_inventory_jumped == entry.tag, string.format("%s (%d)", entry.label, entry.count))
         pic:SetEventScript(ui.LBUTTONUP, "Another_inventory_jump_click")
         pic:SetEventScriptArgString(ui.LBUTTONUP, entry.tag)
@@ -1284,6 +1349,8 @@ function Another_inventory_build(view, to_top)
     end
     -- 品物を集める
     local groups = {}
+    local cats = {} -- 分類 → カテゴリ(品物ごとに引き直さない)
+    g.another_inventory_seen_leaves = g.another_inventory_seen_leaves or {}
     local total, shown, relics = 0, 0, 0
     local inv_list = session.GetInvItemList()
     local guids = inv_list:GetGuidList()
@@ -1309,19 +1376,26 @@ function Another_inventory_build(view, to_top)
                 local name = Another_inventory_item_name(item_cls)
                 if Another_inventory_match(item_cls, tag, vanilla_detail, cap, filter, filter_detail) then
                     shown = shown + 1
-                    local group = groups[tag]
+                    -- 分類(と細目)を決めてから、入れるカテゴリを引く。既定ではカテゴリ = タグ
+                    local leaf = Another_inventory_leaf_of(item_cls, tag, detail)
+                    g.another_inventory_seen_leaves[leaf] = true
+                    local cat = cats[leaf]
+                    if not cat then
+                        cat = Another_inventory_cat_of(leaf)
+                        cats[leaf] = cat
+                    end
+                    local group = groups[cat]
                     if not group then
                         group = {
                             count = 0,
                             details = {}
                         }
-                        groups[tag] = group
+                        groups[cat] = group
                     end
-                    local dkey = detail or false
-                    local list = group.details[dkey]
+                    local list = group.details[leaf]
                     if not list then
                         list = {}
-                        group.details[dkey] = list
+                        group.details[leaf] = list
                     end
                     list[#list + 1] = {
                         item = inv_item,
@@ -1349,51 +1423,47 @@ function Another_inventory_build(view, to_top)
     local header_y = {}
     local y = 4
     local slotsets = 0
-    for _, tag in ipairs(Another_inventory_tag_order()) do
-        local group = groups[tag]
+    for _, cat in ipairs(Another_inventory_cat_order()) do
+        local group = groups[cat]
         if group then
-            local is_collapsed = collapsed[tag] == true
-            header_y[tag] = math.max(0, y - 4)
+            local is_collapsed = collapsed[cat] == true
+            local cat_label = Another_inventory_cat_label(cat)
+            header_y[cat] = math.max(0, y - 4)
             jump_tags[#jump_tags + 1] = {
-                tag = tag,
-                label = Another_inventory_label(tag),
+                tag = cat,
+                label = cat_label,
                 count = group.count
             }
-            Another_inventory_header(view, "ainv_h_" .. tag, y, 4, width, g.AINV_HEADER_H,
-                string.format("%s (%d)", Another_inventory_label(tag), group.count), tag, is_collapsed, 18)
+            Another_inventory_header(view, "ainv_h_" .. cat, y, 4, width, g.AINV_HEADER_H,
+                string.format("%s (%d)", cat_label, group.count), cat, is_collapsed, 18)
             y = y + g.AINV_HEADER_H
             if not is_collapsed then
-                local details = {}
-                for dkey, _ in pairs(group.details) do
-                    details[#details + 1] = dkey
+                local leaves = {}
+                for leaf, _ in pairs(group.details) do
+                    leaves[#leaves + 1] = leaf
                 end
-                table.sort(details, function(a, b)
-                    local oa = a and Another_inventory_detail_order(tag, a) or 0
-                    local ob = b and Another_inventory_detail_order(tag, b) or 0
-                    if oa ~= ob then
-                        return oa < ob
-                    end
-                    return tostring(a) < tostring(b)
+                table.sort(leaves, function(a, b)
+                    return Another_inventory_leaf_before(a, b, cat)
                 end)
-                for _, dkey in ipairs(details) do
-                    local list = group.details[dkey]
-                    table.sort(list, Another_inventory_relic_detail_slot(dkey) and Another_inventory_relic_before or
+                for _, leaf in ipairs(leaves) do
+                    local list = group.details[leaf]
+                    local leaf_tag, detail = Another_inventory_leaf_split(leaf)
+                    local ctrl_name = Another_inventory_ctrl_name(leaf)
+                    table.sort(list, Another_inventory_relic_detail_slot(detail) and Another_inventory_relic_before or
                         Another_inventory_before)
-                    local sub_key = tag .. "/" .. tostring(dkey or "None")
                     local sub_collapsed = false
                     -- 小分類の無いタグ(入場券・コインなど)は、同じ名前の見出しを 2 段続けて出さない
-                    if dkey then
-                        sub_collapsed = collapsed[sub_key] == true
-                        Another_inventory_header(view, "ainv_sh_" .. tag .. "_" .. dkey, y, 4 + g.AINV_INDENT,
+                    if detail or leaf_tag ~= cat then
+                        sub_collapsed = collapsed[leaf] == true
+                        Another_inventory_header(view, "ainv_sh_" .. ctrl_name, y, 4 + g.AINV_INDENT,
                             width - g.AINV_INDENT, g.AINV_SUB_HEADER_H,
-                            string.format("%s (%d)", Another_inventory_detail_label(dkey), #list), sub_key,
+                            string.format("%s (%d)", Another_inventory_leaf_label(leaf, cat), #list), leaf,
                             sub_collapsed, 16)
                         y = y + g.AINV_SUB_HEADER_H
                     end
                     if not sub_collapsed then
-                        local slotset = Another_inventory_make_slotset(view, "ainv_ss_" .. tag .. "_" ..
-                                                                         tostring(dkey or "None"), 4 + g.AINV_INDENT,
-                            y, slot_size, cols, spc, #list)
+                        local slotset = Another_inventory_make_slotset(view, "ainv_ss_" .. ctrl_name, 4 + g.AINV_INDENT, y,
+                            slot_size, cols, spc, #list)
                         for i, entry in ipairs(list) do
                             Another_inventory_fill_slot(inventory, slotset:GetSlotByIndex(i - 1), entry.item, entry.cls)
                         end
