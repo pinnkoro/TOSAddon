@@ -106,7 +106,7 @@ g._nexus_addons_p = {{
     key = "another_inventory",
     category = "storage",
     since = "2.29.0",
-    updated = g.VER_NEXT,
+    updated = "2.34.0",
     updated_note_jp = "カテゴリの並び順を変えたり、自分でカテゴリを作って分類を割り当てたりできるようにしました(⚙ またはインベントリのボタンの右クリック)。右クリックで武器を装備するときに弾かれにくくしました",
     updated_note_en = "You can now reorder categories, create your own and assign classes to them (gear button, or right-click the inventory button). Right-click equipping weapons is now rejected less often",
     data = {
@@ -615,7 +615,7 @@ g._nexus_addons_p = {{
 }, {
     key = "save_quest",
     category = "content",
-    updated = g.VER_NEXT,
+    updated = "2.34.0",
     updated_note_jp = "2026-12-25 の新しいクエストウィンドウで、クエストを新しく保存・ショートカット登録できなかったのを直しました",
     updated_note_en = "Fixed being unable to save new quests or add shortcuts in the new quest window (2026-12-25)",
     data = {
