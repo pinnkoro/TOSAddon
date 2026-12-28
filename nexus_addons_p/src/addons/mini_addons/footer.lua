@@ -45,6 +45,10 @@ function Mini_addons_teardown()
     for _, suffix in ipairs(g.frame_suffixes) do
         ui.DestroyFrame(addon_name_lower .. suffix)
     end
+    -- The timer is gone, so release any remaining changes to client-owned frames now.
+    hide_separated_buff_background(false)
+    restore_cupole_visibility(ui.GetFrame("cupole_external_addon"))
+    restore_party_layout(ui.GetFrame("partyinfo"))
     -- メニューボタンの相乗り項目も下ろす(登録先は norisan さんとの待ち合わせ名なので消さない)
     if _G["norisan"] and _G["norisan"]["MENU"] then
         _G["norisan"]["MENU"][addon_name] = nil

@@ -24,16 +24,36 @@ function Mini_addons_autozoom(ctrl)
     end
 end
 -- セパレートバフフレームの周りを綺麗に
-function Mini_addons_buff_separatedlist()
+-- Keep the previous skin on the box itself. A replacement box has nothing to restore.
+local function hide_separated_buff_background(hidden)
     local buff_separatedlist = ui.GetFrame("buff_separatedlist")
-    local gbox = GET_CHILD_RECURSIVELY(buff_separatedlist, "gbox")
+    local gbox = buff_separatedlist and GET_CHILD_RECURSIVELY(buff_separatedlist, "gbox")
+    if not gbox then
+        return
+    end
     AUTO_CAST(gbox)
-    if g.settings.separated_buff == 1 then
-        gbox:SetSkinName("None")
+    local key = "MINI_ADDONS_P_PREVIOUS_SKIN"
+    if hidden then
+        local skin = gbox:GetSkinName()
+        if skin and skin ~= "" and string.lower(skin) ~= "none" then
+            gbox:SetUserValue(key, skin)
+            gbox:SetSkinName("None")
+        end
     else
-        gbox:SetSkinName("chat_window")
+        local previous = gbox:GetUserValue(key)
+        if previous and previous ~= "None" and previous ~= "" then
+            gbox:SetUserValue(key, "None")
+            if string.lower(gbox:GetSkinName() or "") == "none" then
+                gbox:SetSkinName(previous)
+            end
+        end
     end
 end
+
+function Mini_addons_buff_separatedlist()
+    hide_separated_buff_background(g.settings.separated_buff == 1)
+end
+
 -- クポルポーションフレームの移動と非表示
 function Mini_addons_cupole_portion_frame_save(cupole_external_addon)
     g.settings.cupole_portion.x = cupole_external_addon:GetX()
@@ -41,8 +61,39 @@ function Mini_addons_cupole_portion_frame_save(cupole_external_addon)
     Mini_addons_save_settings()
 end
 
+-- Equipment may change while the frame is hidden. The client returns zero
+-- both for an empty potion slot and when the account is not ready.
+local function cupole_can_show_potions()
+    local pc = GetMyPCObject()
+    if not pc or not GetMyAccountObj(pc) then
+        return false
+    end
+    local equipped = GET_CUPOLE_EQUIP_INFO(pc)
+    local index = type(equipped) == "table" and tonumber(equipped[1])
+    if not index or index < 0 or index % 1 ~= 0 or not GET_CUPOLE_CLASS_BY_INDEX(index) then
+        return false
+    end
+    local item = GET_CUPOLE_SPECIAL_ITEMS(nil, index)
+    return type(item) == "number" and item >= 0
+end
+
+local function restore_cupole_visibility(frame)
+    if frame and frame:GetUserValue("MINI_ADDONS_P_HIDDEN") == "1" then
+        frame:SetUserValue("MINI_ADDONS_P_HIDDEN", "0")
+        if frame:IsVisible() == 0 then
+            local ok, show = pcall(cupole_can_show_potions)
+            if ok and show then
+                frame:ShowWindow(1)
+            end
+        end
+    end
+end
+
 function Mini_addons_cupole_portion_frame()
     local cupole_external_addon = ui.GetFrame("cupole_external_addon")
+    if not cupole_external_addon then
+        return
+    end
     if g.settings.cupole_portion.x == 0 and g.settings.cupole_portion.y == 0 then
         local cur_x = cupole_external_addon:GetX()
         local cur_y = cupole_external_addon:GetY()
@@ -53,13 +104,16 @@ function Mini_addons_cupole_portion_frame()
         end
     end
     if g.settings.cupole_portion.use == 1 then
-        cupole_external_addon:ShowWindow(0)
+        if cupole_external_addon:IsVisible() == 1 then
+            cupole_external_addon:SetUserValue("MINI_ADDONS_P_HIDDEN", "1")
+            cupole_external_addon:ShowWindow(0)
+        end
     else
         if g.settings.cupole_portion.x == 0 and g.settings.cupole_portion.y == 0 then
             cupole_external_addon:SetPos(g.settings.cupole_portion.def_x, g.settings.cupole_portion.def_y)
         else
             cupole_external_addon:SetPos(g.settings.cupole_portion.x, g.settings.cupole_portion.y)
         end
-        cupole_external_addon:ShowWindow(1)
+        restore_cupole_visibility(cupole_external_addon)
     end
 end

@@ -466,7 +466,10 @@ local SUB_FRAME_SETTINGS = {
         name = "party_info",
         text_jp = "パーティー情報フレームをバフ数に合わせてリサイズ",
         text_kr = "파티 정보 프레임을 버프 수에 맞춰 리사이즈",
-        text_en = "Resized the party information frame to match the number of buffs"
+        text_en = "Resized the party information frame to match the number of buffs",
+        updated = "2.33.2",
+        updated_note_jp = "OFF 中にパーティー情報の幅と重なり順が繰り返し元に戻る問題を修正しました",
+        updated_note_en = "The party panel no longer resets its width or layer while this setting is off."
     }, {
         name = "party_free_move",
         text_jp = "パーティー情報をバフアイコンに重なる位置にも置けるようにします(ゲームはバフの下へ押し戻します)",
@@ -478,12 +481,18 @@ local SUB_FRAME_SETTINGS = {
         name = "cupole_portion",
         text_jp = "クポルのポーションフレームを非表示に。OFFでもフレームの位置記憶",
         text_kr = "큐폴의 포션 프레임을 숨기고, OFF 상태에서도 프레임 위치를 기억합니다",
-        text_en = "Hide the potion frame of the cupole.Memorizes frame position even when OFF"
+        text_en = "Hide the potion frame of the cupole.Memorizes frame position even when OFF",
+        updated = "2.33.2",
+        updated_note_jp = "OFF 中に他のアドオンが隠したクポル欄を再表示しなくなりました。位置は引き続き記憶します",
+        updated_note_en = "When off, this setting still remembers the potion panel's position without showing it again."
     }, {
         name = "separated_buff",
         text_jp = "セパレートバフフレームの周りを綺麗にします",
         text_kr = "분리형 버프 프레임 주변을 없앱니다",
-        text_en = "Eliminate around separate buff frame"
+        text_en = "Eliminate around separate buff frame",
+        updated = "2.33.2",
+        updated_note_jp = "OFF 中にセパレートバフの背景が繰り返し元に戻る問題を修正しました",
+        updated_note_en = "The separate buff panel no longer resets its background while this setting is off."
     }, {
         name = "pet_ring",
         text_jp = "ペットリングフレームを非表示にします",

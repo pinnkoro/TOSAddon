@@ -2,6 +2,19 @@ function _nexus_addons_p_save_settings()
     g.save_json(g.settings_path, g.settings)
 end
 
+-- 設定の既定値を入れるときの複製。表をそのまま渡すと、アドオンが設定へ書き込んだ中身が
+-- registry の既定値にも入り、次に既定値を使うところ(別のアカウントの初回など)へ漏れる。
+function g.copy_default(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local result = {}
+    for k, v in pairs(value) do
+        result[k] = g.copy_default(v)
+    end
+    return result
+end
+
 function _nexus_addons_p_load_settings()
     local settings = g.load_json(g.settings_path)
     -- 初回インストールかどうか。**ここでしか判定できない**(この後 settings が {} になる)。
@@ -41,13 +54,13 @@ function _nexus_addons_p_load_settings()
         if not settings[key] then
             settings[key] = {}
             for k, v in pairs(default_data) do
-                settings[key][k] = v
+                settings[key][k] = g.copy_default(v)
             end
             changed = true
         elseif type(settings[key]) == "table" then
             for k, v in pairs(default_data) do
                 if settings[key][k] == nil then
-                    settings[key][k] = v
+                    settings[key][k] = g.copy_default(v)
                     changed = true
                 elseif force_update_keys[k] and settings[key][k] ~= v then
                     settings[key][k] = v

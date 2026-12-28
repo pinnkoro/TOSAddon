@@ -26,7 +26,7 @@ function Save_quest_load_settings()
         settings.frame.skin = "bg2"
         changed = true
     end
-    -- 以前は「一度でも一覧に出た npc_state」を 0 で記録していた(Save_quest_SET_QUEST_CTRL_MARK の
+    -- 以前は「一度でも一覧に出た npc_state」を 0 で記録していた(Save_quest_UPDATE_QUEST_CTRL の
     -- コメントを参照)。読む側は == 1 で見ているので 0 は「無い」と同じ意味しか持たず、
     -- 実測 471 キー / 10KB の大半がこれだった。書かなくしただけでは既存の行が残り続け、
     -- 起動のたびに json.decode でその分を読むことになるので、ここで落とす。
@@ -62,7 +62,7 @@ function save_quest_on_init()
         ui.DestroyFrame(addon_name_lower .. "save_quest")
         return
     end
-    g.setup_hook_and_event(g.addon, "SET_QUEST_CTRL_MARK", "Save_quest_SET_QUEST_CTRL_MARK", true)
+    g.setup_hook_and_event(g.addon, "UPDATE_QUEST_CTRL", "Save_quest_UPDATE_QUEST_CTRL", true)
     g.setup_hook_and_event(g.addon, "SCR_QUEST_SHARE_PARTY_MEMBER", "Save_quest_SCR_QUEST_SHARE_PARTY_MEMBER", true)
     g.setup_hook_and_event(g.addon, "EXEC_ABANDON_QUEST", "Save_quest_EXEC_ABANDON_QUEST", true)
     g.register_msg("TARGET_SET", "Save_quest_ON_TARGET_SET")
@@ -179,34 +179,28 @@ function Save_quest_EXEC_ABANDON_QUEST(my_frame, my_msg)
     Save_quest_short_cut_release(nil, nil, tostring(quest_id), nil)
 end
 
-function Save_quest_SET_QUEST_CTRL_MARK(my_frame, my_msg)
-    local ctrl, quest_cls, state = g.get_event_args(my_msg)
-    if g.settings.save_quest.use == 0 then
-        DESTROY_CHILD_BYNAME(ctrl, "save_text")
-        DESTROY_CHILD_BYNAME(ctrl, "state_pic")
+-- クエストウィンドウの「進行中」タブの行へ、ワープアイコンと saved の印を足す。
+-- **SET_QUEST_CTRL_MARK には掛けないこと。** 2026-12-25 の UI 刷新で、進行中タブの行
+-- (quest_index_row = compact)はこれを呼ばなくなった。今も呼ぶのは完了タブと評判クエストだけで、
+-- 掛けても進行中の行には何も出ず、新しいクエストを保存できなくなる。
+-- 行は描き直しのたびに素が作り直すので、OFF のときに片付けるものは無い。
+function Save_quest_UPDATE_QUEST_CTRL(my_frame, my_msg)
+    local ctrl, quest_info, compact = g.get_event_args(my_msg)
+    -- compact が真なのは進行中タブの行だけ(完了タブの行は false)
+    if g.settings.save_quest.use == 0 or not compact then
         return
     end
-    local quest = ui.GetFrame("quest")
-    local questBox = GET_CHILD(quest, "questBox")
-    if questBox:GetSelectItemIndex() ~= 1 then
+    local quest_id = quest_info.QuestClassID
+    local quest_cls = GetClassByType("QuestProgressCheck", quest_id)
+    if not quest_cls then
         return
-    end
-    AUTO_CAST(ctrl)
-    --[[local level = GET_CHILD(ctrl, "level")
-    if level then
-        AUTO_CAST(level)
-        level:SetPos(0, 25)
-    end]]
-    local quest_id = quest_cls.ClassID
-    local save_text = GET_CHILD(ctrl, "save_text")
-    if save_text then
-        DESTROY_CHILD_BYNAME(ctrl, "save_text")
     end
     local result = SCR_QUEST_CHECK_C(GetMyPCObject(), quest_cls.ClassName)
     local npc_state = quest_cls[CONVERT_STATE(result) .. 'NPC']
     if not npc_state then
         return
     end
+    AUTO_CAST(ctrl)
     -- **見かけただけの npc_state を表へ足さないこと。** 以前はここで 0 を入れていたが、
     -- 読む側は 3 箇所とも == 1 で見ているので 0 は「無い」と全く同じ意味しか持たない。
     -- クエスト一覧を描くたびに通る場所なので、置いておくと「一度でも表示したクエスト」
@@ -214,36 +208,56 @@ function Save_quest_SET_QUEST_CTRL_MARK(my_frame, my_msg)
     -- Lua のテーブルはキーを前もって作る必要が無いので、Save_quest_save の
     -- save_quests[npc_state] = 1 はこの行が無くてもそのまま通る
     -- (Release が = nil でキーごと消しており、その経路は現状でも成立している)。
-    if g.save_quest_settings.save_quests[npc_state] == 1 then
-        local save_text = ctrl:CreateOrGetControl('richtext', "save_text", 0, 0, 20, 10)
-        AUTO_CAST(save_text)
-        save_text:SetText("{ol}saved")
-        save_text:SetPos(330, 5)
+    local saved = g.save_quest_settings.save_quests[npc_state] == 1
+    local warp = Save_quest_is_warp(quest_cls) == 1
+    -- 素の行は 416x42 で、名前が x=43〜327、レベルが x=333〜404。
+    -- 名前の右端を詰めて、空いたところへ右から順に置く
+    local right = 327
+    if warp then
+        right = right - 22
+        ctrl:SetEventScript(ui.RBUTTONDOWN, 'Save_quest_menu')
+        ctrl:SetEventScriptArgString(ui.RBUTTONDOWN, quest_cls.Name)
+        ctrl:SetEventScriptArgNumber(ui.RBUTTONDOWN, quest_id)
+        local state_pic = ctrl:CreateOrGetControl('picture', "state_pic", right, 11, 20, 20)
+        AUTO_CAST(state_pic)
+        state_pic:SetEnableStretch(1)
+        state_pic:SetImage("questinfo_return")
+        state_pic:SetAngleLoop(-3)
+        state_pic:EnableHitTest(1)
+        state_pic:SetEventScript(ui.LBUTTONUP, "QUESTION_QUEST_WARP")
+        state_pic:SetEventScriptArgNumber(ui.LBUTTONUP, quest_id)
+        state_pic:SetEventScript(ui.RBUTTONUP, 'Save_quest_menu')
+        state_pic:SetEventScriptArgString(ui.RBUTTONUP, quest_cls.Name)
+        state_pic:SetEventScriptArgNumber(ui.RBUTTONUP, quest_id)
+        state_pic:SetTextTooltip(g.lang == "Japanese" and
+                                     "{ol}[Save Quest]{nl}左クリック:ワープ{nl}右クリック:設定" or
+                                     "{ol}[Save Quest]{nl}Left Click: Warp{nl}Right Click: Settings")
     end
-    if quest:IsVisible() == 1 then
-        if Save_quest_is_warp(quest_cls) == 1 then
-            local quest = ui.GetFrame("quest")
-            local quest_ctrl_set = GET_CHILD_RECURSIVELY(quest, ctrl:GetName())
-            AUTO_CAST(quest_ctrl_set)
-            quest_ctrl_set:SetEventScript(ui.RBUTTONDOWN, 'Save_quest_menu')
-            quest_ctrl_set:SetEventScriptArgString(ui.RBUTTONDOWN, quest_cls.Name)
-            quest_ctrl_set:SetEventScriptArgNumber(ui.RBUTTONDOWN, quest_id)
-            local state_pic = ctrl:CreateOrGetControl('picture', "state_pic", 0, 0, 20, 20)
-            AUTO_CAST(state_pic)
-            state_pic:SetEnableStretch(1)
-            state_pic:SetImage("questinfo_return")
-            state_pic:SetAngleLoop(-3)
-            state_pic:EnableHitTest(1)
-            state_pic:SetEventScript(ui.LBUTTONUP, "QUESTION_QUEST_WARP")
-            state_pic:SetEventScriptArgNumber(ui.LBUTTONUP, quest_id)
-            state_pic:SetEventScript(ui.RBUTTONUP, 'Save_quest_menu')
-            state_pic:SetEventScriptArgString(ui.RBUTTONUP, quest_cls.Name)
-            state_pic:SetEventScriptArgNumber(ui.RBUTTONUP, quest_id)
-            state_pic:SetTextTooltip(g.lang == "Japanese" and
-                                         "{ol}[Save Quest]{nl}左クリック:ワープ{nl}右クリック:設定" or
-                                         "{ol}[Save Quest]{nl}Left Click: Warp{nl}Right Click: Settings")
-            state_pic:SetPos(380, 5)
+    if saved then
+        local save_text = ctrl:CreateOrGetControl('richtext', "save_text", 0, 12, 20, 20)
+        AUTO_CAST(save_text)
+        save_text:SetText("{ol}{s14}saved")
+        save_text:EnableHitTest(0)
+        right = right - save_text:GetWidth() - 4
+        save_text:SetPos(right, 12)
+    end
+    if warp or saved then
+        -- 選択中の行は name の代わりに selectedText が出るので、両方詰める
+        for _, name in ipairs({"name", "selectedText"}) do
+            local text = GET_CHILD(ctrl, name)
+            if text then
+                AUTO_CAST(text)
+                text:Resize(right - text:GetX() - 4, text:GetHeight())
+            end
         end
+    end
+    -- 一覧は開くたび・更新のたびに全行を描き直すので、結果が変わったときだけ出す
+    g.save_quest_row_log = g.save_quest_row_log or {}
+    local log = string.format("%s npc=%s warp=%s saved=%s", tostring(result), tostring(npc_state), tostring(warp),
+        tostring(saved))
+    if g.save_quest_row_log[quest_id] ~= log then
+        g.save_quest_row_log[quest_id] = log
+        g.vlog("save_quest: 進行中の行 [%d] %s", quest_id, log)
     end
 end
 
@@ -268,13 +282,11 @@ function Save_quest_save(quest_id, stat)
         g.save_quest_settings.save_quests[npc_state] = nil
     end
     Save_quest_save_settings()
-    local quest = ui.GetFrame("quest")
-    if quest:IsVisible() == 1 then
-        local quest_ctrl_set = GET_CHILD_RECURSIVELY(quest, "_Q_" .. quest_id)
-        AUTO_CAST(quest_ctrl_set)
-        local quest_cls = GetClassByType("QuestProgressCheck", quest_id)
-        SET_QUEST_CTRL_MARK(quest_ctrl_set, quest_cls)
-    end
+    g.vlog("save_quest: %s [%d] %s npc=%s", stat == "save" and "保存" or "解除", quest_id, tostring(result),
+        tostring(npc_state))
+    -- 同じクエストの行は「追跡中」と地域の 2 か所に並ぶことがあるので、行を探して直さず
+    -- 素に一覧ごと描き直させる(見えていないとき・別のタブのときは素が何もしない)
+    DRAW_QUEST_LIST(ui.GetFrame("quest"))
 end
 
 function Save_quest_short_cut(quest_id)
