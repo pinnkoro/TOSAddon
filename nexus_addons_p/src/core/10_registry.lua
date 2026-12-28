@@ -610,6 +610,9 @@ g._nexus_addons_p = {{
 }, {
     key = "save_quest",
     category = "content",
+    updated = g.VER_NEXT,
+    updated_note_jp = "2026-12-25 の新しいクエストウィンドウで、クエストを新しく保存・ショートカット登録できなかったのを直しました",
+    updated_note_en = "Fixed being unable to save new quests or add shortcuts in the new quest window (2026-12-25)",
     data = {
         use = 0,
         name = "Save Quest",
