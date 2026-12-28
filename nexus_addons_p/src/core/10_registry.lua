@@ -112,7 +112,7 @@ g._nexus_addons_p = {{
     data = {
         use = 0,
         name = "Another Inventory",
-        frame_use = false,
+        frame_use = true,
         config_func = "Another_inventory_cat_open",
         old_init_func = "",
         list_mode = 0, -- 1 = カテゴリ別の一覧で表示中(タイトル帯のボタンで切り替え)

@@ -335,6 +335,25 @@ check("ON が保持される", g.settings.verbose_log, 1)
 check("登録外のキーは従来どおり削除", g.settings.bogus_key, nil)
 check("保存内容にも載る", stored and stored.verbose_log, 1)
 
+-- 既定値の表を参照のまま渡すと、設定への書き込みが registry の既定値に入り、別アカウントへ漏れる。
+local function ainv_settings(loaded)
+    g.load_json = function() return loaded end
+    _nexus_addons_p_load_settings()
+    return g.settings.another_inventory
+end
+ainv_settings(nil).cat_custom.c1 = {name = "A"}
+check("初回の既定値に前の書き込みが残らない", ainv_settings(nil).cat_custom.c1, nil)
+ainv_settings({another_inventory = {use = 1}}).cat_custom.c1 = {name = "A"}
+check("足りないキーを足すときも残らない", ainv_settings({another_inventory = {use = 1}}).cat_custom.c1, nil)
+-- 歯車は frame_use で出し分けている。config_func だけ書くと設定画面へ行けない(docs/NEW_ADDON.md)
+local no_gear = {}
+for _, entry in ipairs(g._nexus_addons_p) do
+    if (entry.data.config_func or "") ~= "" and not entry.data.frame_use then
+        no_gear[#no_gear + 1] = entry.key
+    end
+end
+check("設定画面があるのに歯車の出ないアドオン", table.concat(no_gear, ","), "")
+
 -- 初期化のスロットルも同じ経路に乗る。**正規化まで load_settings で済ませること。**
 -- 0 や文字列が残ると分割実行が 1 件も進まないまま回り続ける（g.init_throttle 参照）。
 g.load_json = function() return nil end
