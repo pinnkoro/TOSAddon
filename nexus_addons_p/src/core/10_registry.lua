@@ -42,7 +42,7 @@ g._nexus_addons_p_sections = {{
 g._nexus_addons_p = {{
     key = "aethergem_manager",
     category = "gear",
-    updated = g.VER_NEXT,
+    updated = "2.35.0",
     updated_note_jp = "設定の窓が、インベントリの幅(狭く / 中間 / 広く)を変えると一緒に動くようにしました",
     updated_note_en = "The settings window now follows the inventory width (narrow / medium / wide)",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
@@ -92,7 +92,7 @@ g._nexus_addons_p = {{
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
-    updated = g.VER_NEXT,
+    updated = "2.35.0",
     updated_note_jp = "出入庫の設定画面が、インベントリの幅(狭く / 中間 / 広く)に合わせて列の数を変えるようにしました",
     updated_note_en = "The item transfer settings window now changes its columns to fit the inventory width (narrow / medium / wide)",
     data = {
@@ -106,7 +106,7 @@ g._nexus_addons_p = {{
     key = "another_inventory",
     category = "storage",
     since = "2.29.0",
-    updated = g.VER_NEXT,
+    updated = "2.35.0",
     updated_note_jp = "カテゴリの並び順を変えたり、自分でカテゴリを作って分類を割り当てたりできるようにしました(⚙ またはインベントリのボタンの右クリック)。右クリックで武器を装備するときに弾かれにくくしました。インベントリの幅(狭く / 中間 / 広く)を変えると一覧も合わせて並べ直します",
     updated_note_en = "You can now reorder categories, create your own and assign classes to them (gear button, or right-click the inventory button). Right-click equipping weapons is now rejected less often. The list now adapts to the inventory width (narrow / medium / wide)",
     data = {
@@ -235,7 +235,7 @@ g._nexus_addons_p = {{
     key = "cc_helper",
     category = "char",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = g.VER_NEXT,
+    updated = "2.35.0",
     updated_note_jp = "設定の窓と装備の状態の窓が、インベントリの幅(狭く / 中間 / 広く)に合わせて動くようにしました。「広く」のとき、装備の状態は列を減らして収めます",
     updated_note_en = "The settings and equipment status windows now follow the inventory width (narrow / medium / wide). With the wide inventory the status window uses fewer columns",
     data = {
@@ -487,7 +487,7 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = g.VER_NEXT,
+    updated = "2.35.0",
     updated_note_jp = "2026-12-29 のゲームのアップデートに合わせました。インベントリのタイトル欄に増えた設定ボタンとボタンが重ならないようにし、連続使用とゴミ箱の窓はインベントリの幅を変えると一緒に動きます",
     updated_note_en = "Updated for the 2026-12-29 game update. The title bar button no longer overlaps the new settings button, and the continuous use / trash windows follow the inventory width",
     data = {
