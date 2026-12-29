@@ -153,17 +153,22 @@ function Aethergem_manager_gem_setting_lbtn(gb, use_btn, i_str, num)
     Aethergem_manager_gem_setting(inventory)
 end
 
+-- インベントリの幅が変わったとき(g.INV_WIDTH_FOLLOWERS)
+function Aethergem_manager_on_width()
+    local setting_frame = ui.GetFrame("Aethergem_manager_setting_frame")
+    if setting_frame and setting_frame:IsVisible() == 1 then
+        g.place_beside_inventory(setting_frame, 500)
+    end
+end
+
 function Aethergem_manager_gem_setting(inventory, btn_pic, str, num)
     local setting_frame = ui.CreateNewFrame("chat_memberlist", "Aethergem_manager_setting_frame", 0, 0, 0, 0)
     AUTO_CAST(setting_frame)
     g.block_click_through(setting_frame)
     -- 2560,1920
     setting_frame:SetSkinName("test_frame_low")
-    local map_frame = ui.GetFrame("map")
-    local map_width = map_frame:GetWidth()
-    local x = map_width - inventory:GetWidth()
     setting_frame:Resize(300, 360)
-    setting_frame:SetPos(x - setting_frame:GetWidth(), 500)
+    g.place_beside_inventory(setting_frame, 500)
     setting_frame:SetLayerLevel(121)
     setting_frame:RemoveAllChild()
     local gb = setting_frame:CreateOrGetControl("groupbox", "gb", 10, 35, setting_frame:GetWidth() - 20,

@@ -2332,7 +2332,8 @@ function Another_warehouse_setting_frame_init(frame, ctrl, str, num)
     -- 段を増やして枠の数(= 保存してある番号)は変えない(番号は 1 から順に左上から詰めて並ぶだけ)。
     local cols = Another_warehouse_setting_cols(inventory)
     local width = cols * 40 + 65
-    setting:SetPos(670, 10)
+    -- インベントリを「広く」にしていると、列を下限まで減らしても収まらない。そのぶん左(倉庫の窓の上)へ寄せる
+    setting:SetPos(math.max(0, math.min(670, g.inventory_left() - width - 10)), 10)
     setting:Resize(width, 1060)
     setting:SetUserValue("SETTING_COLS", cols)
     setting:SetLayerLevel(96)
@@ -2517,17 +2518,33 @@ g.AWH_SETTING_MAX_COLS = 17
 g.AWH_SETTING_MIN_COLS = 8
 
 -- 設定画面の列数。窓の左端(670)からインベントリの左端までに収まるだけ並べる(最大は以前の 17)。
--- インベントリは開くときに右から滑り込むので、寄りきった後の位置で決める(No Check の窓と同じ)。
 function Another_warehouse_setting_cols(inventory)
     local screen_w = ui.GetClientInitialWidth()
     local right = screen_w
     if inventory and inventory:IsVisible() == 1 then
-        right = math.min(inventory:GetX(), screen_w - inventory:GetWidth())
+        right = g.inventory_left()
     end
     local cols = math.floor((right - 670 - 10 - 65) / 40)
     cols = math.max(g.AWH_SETTING_MIN_COLS, math.min(g.AWH_SETTING_MAX_COLS, cols))
     g.vlog("another_warehouse: 設定画面 %d 列 (インベントリ左端=%d 画面幅=%d)", cols, right, screen_w)
     return cols
+end
+
+-- インベントリの幅が変わったとき(g.INV_WIDTH_FOLLOWERS)。列数が変わるので組み直す
+function Another_warehouse_setting_on_width()
+    local setting = ui.GetFrame(addon_name_lower .. "awh_setting")
+    if setting and setting:IsVisible() == 1 then
+        Another_warehouse_setting_frame_init()
+    end
+    local awh_set_items = ui.GetFrame(addon_name_lower .. "awh_set_items")
+    if awh_set_items and awh_set_items:IsVisible() == 1 then
+        Another_warehouse_set_items_place(awh_set_items)
+    end
+end
+
+-- 取り出しセットの窓。倉庫(幅 670)の右隣、インベントリに被るならそのぶん左へ
+function Another_warehouse_set_items_place(awh_set_items)
+    awh_set_items:SetPos(math.max(0, math.min(680, g.inventory_left() - awh_set_items:GetWidth() - 5)), 170)
 end
 
 function Another_warehouse_setting_slot_set(parent, slot_set_name)
@@ -2794,9 +2811,9 @@ function Another_warehouse_set_items_setting(index, name)
     AUTO_CAST(awh_set_items)
     g.block_click_through(awh_set_items)
     awh_set_items:SetSkinName("test_frame_low")
-    awh_set_items:SetPos(680, 170)
     awh_set_items:SetLayerLevel(100)
     awh_set_items:Resize(320, 608)
+    Another_warehouse_set_items_place(awh_set_items)
     awh_set_items:RemoveAllChild()
     local close = awh_set_items:CreateOrGetControl("button", "close", 0, 0, 25, 25)
     AUTO_CAST(close)

@@ -72,7 +72,8 @@ g.cc_helper_status_rows = {{
     label = "PET",
     kind = "pet"
 }}
-g.cc_helper_status_cols = 7
+g.cc_helper_status_cols = 7 -- 列の上限。インベントリを「広く」にして空きが狭いときは減らす
+g.cc_helper_status_min_cols = 4
 g.cc_helper_status_cell_w = 66
 g.cc_helper_status_cell_h = 80
 g.cc_helper_status_icon = 44
@@ -343,20 +344,27 @@ function Cc_helper_status_icon_of(item_data)
     return nil, nil
 end
 
--- 倉庫とインベントリの間の空きに置く。空きが足りなければ倉庫の右隣に寄せる
-function Cc_helper_status_place(frame)
+-- 倉庫の右端とインベントリの左端(どちらも出そろった後の位置)
+function Cc_helper_status_space()
     local accountwarehouse = ui.GetFrame("accountwarehouse")
-    local inventory = ui.GetFrame("inventory")
-    local width = frame:GetWidth()
     -- 倉庫とインベントリは開くときに画面の外から滑り込んでくるので、開いた直後の GetX は途中の値になる
     -- (実機: 倉庫の右端=120 インベントリの左端=1800 で置いてから、出そろったところで横へずれていた)。
     -- 出そろった後の位置(倉庫は左端、インベントリは右端に寄る)で決める
-    local screen_w = ui.GetClientInitialWidth()
     local left = math.max(accountwarehouse:GetX(), 0) + accountwarehouse:GetWidth()
-    local right = screen_w
-    if inventory and inventory:IsVisible() == 1 then
-        right = math.min(inventory:GetX(), screen_w - inventory:GetWidth())
-    end
+    return left, g.inventory_left()
+end
+
+-- 空きに収まる列の数(左に 4 空け、枠の余白が 20)
+function Cc_helper_status_fit_cols()
+    local left, right = Cc_helper_status_space()
+    local cols = math.floor((right - left - 4 - 20) / g.cc_helper_status_cell_w)
+    return math.max(g.cc_helper_status_min_cols, math.min(g.cc_helper_status_cols, cols))
+end
+
+-- 倉庫とインベントリの間の空きに置く。空きが足りなければ倉庫の右隣に寄せる
+function Cc_helper_status_place(frame)
+    local width = frame:GetWidth()
+    local left, right = Cc_helper_status_space()
     local x = left + math.floor((right - left - width) / 2)
     if x < left + 4 then
         x = left + 4
@@ -373,10 +381,16 @@ function Cc_helper_status_open()
     if not accountwarehouse then
         return
     end
-    local cols = g.cc_helper_status_cols
+    local cols = Cc_helper_status_fit_cols()
     local rows = math.ceil(#g.cc_helper_status_rows / cols)
     local width = cols * g.cc_helper_status_cell_w + 20
-    local height = g.cc_helper_status_title_h + rows * g.cc_helper_status_cell_h + g.cc_helper_status_card_h + 10
+    -- カードは色(3 枠)ごとのまとまりで、幅に入るだけ並べて折り返す
+    local group_w = 3 * g.cc_helper_status_card_step + g.cc_helper_status_card_gap
+    local card_groups = math.max(1, math.floor((width - 20 + g.cc_helper_status_card_gap) / group_w))
+    local card_line_h = g.cc_helper_status_card_icon + 18
+    local card_lines = math.ceil(g.cc_helper_status_card_count / 3 / card_groups)
+    local height = g.cc_helper_status_title_h + rows * g.cc_helper_status_cell_h + g.cc_helper_status_card_h +
+                       (card_lines - 1) * card_line_h + 10
     local frame = ui.CreateNewFrame("notice_on_pc", addon_name_lower .. "cch_status", 0, 0, width, height)
     AUTO_CAST(frame)
     frame:RemoveAllChild()
@@ -410,22 +424,32 @@ function Cc_helper_status_open()
     AUTO_CAST(card_label)
     for i = 1, g.cc_helper_status_card_count do
         local group = math.floor((i - 1) / 3)
-        local cx = 10 + (i - 1) * g.cc_helper_status_card_step + group * g.cc_helper_status_card_gap
-        local pic = frame:CreateOrGetControl("picture", "card_" .. i, cx, card_y + 17, g.cc_helper_status_card_icon,
+        local cx = 10 + (group % card_groups) * group_w + ((i - 1) % 3) * g.cc_helper_status_card_step
+        local cy = card_y + math.floor(group / card_groups) * card_line_h
+        local pic = frame:CreateOrGetControl("picture", "card_" .. i, cx, cy + 17, g.cc_helper_status_card_icon,
             g.cc_helper_status_card_icon)
         AUTO_CAST(pic)
         pic:SetEnableStretch(1)
-        local lv = frame:CreateOrGetControl("richtext", "card_lv_" .. i, cx, card_y + 19 + g.cc_helper_status_card_icon,
+        local lv = frame:CreateOrGetControl("richtext", "card_lv_" .. i, cx, cy + 19 + g.cc_helper_status_card_icon,
             g.cc_helper_status_card_step, 14)
         AUTO_CAST(lv)
     end
     frame:SetUserValue("WAIT", 0)
     frame:SetUserValue("SIG", "")
     frame:SetUserValue("PLACED_X", -1)
+    frame:SetUserValue("COLS", cols)
     frame:ShowWindow(0)
     -- 倉庫の窓は OPEN_DLG_ACCOUNTWAREHOUSE の直後にはまだ出ていないことがあるので、更新の中で待つ
     frame:RunUpdateScript("Cc_helper_status_update", 1.0)
     Cc_helper_status_update(frame)
+end
+
+-- インベントリの幅が変わったとき(g.INV_WIDTH_FOLLOWERS)。列の数が変わるので組み直す
+function Cc_helper_status_on_width()
+    local frame = ui.GetFrame(addon_name_lower .. "cch_status")
+    if frame and frame:IsVisible() == 1 then
+        Cc_helper_status_open()
+    end
 end
 
 function Cc_helper_status_close()
@@ -456,6 +480,12 @@ function Cc_helper_status_update(frame)
     local char_data = g.cc_helper_settings and g.cc_helper_settings[g.cid]
     if not char_data then
         frame:ShowWindow(0)
+        return 1
+    end
+    -- 作ったときはまだインベントリの幅が反映されていないことがある(ログイン後に初めて開いたとき)。
+    -- 置く直前に列の数が合わなくなっていれば組み直す
+    if frame:GetUserIValue("PLACED_X") < 0 and frame:GetUserIValue("COLS") ~= Cc_helper_status_fit_cols() then
+        Cc_helper_status_open()
         return 1
     end
     Cc_helper_ensure_sets(char_data)

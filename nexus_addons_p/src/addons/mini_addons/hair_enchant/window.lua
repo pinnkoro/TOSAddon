@@ -1,3 +1,21 @@
+function Mini_addons_hair_enchant_place(reroll_option, high_hairenchant)
+    local margin = reroll_option:GetMargin()
+    local base_margin = high_hairenchant:GetMargin()
+    local right = base_margin.right + high_hairenchant:GetWidth() + 5
+    reroll_option:SetMargin(margin.left, margin.top, right, margin.bottom)
+    core_g.vlog("mini_addons: ヘアエンチャント 高度な設定の位置(右マージン %d = 素の右マージン %d + 幅 %d + 5 / y=%d)",
+        right, base_margin.right, high_hairenchant:GetWidth(), high_hairenchant:GetY())
+end
+
+-- インベントリの幅が変わったとき(core の g.INV_WIDTH_FOLLOWERS)。素が付与ウィンドウを動かした後に呼ばれる
+function Mini_addons_hair_enchant_on_width()
+    local reroll_option = ui.GetFrame(addon_name_lower .. "reroll_option")
+    local high_hairenchant = ui.GetFrame("high_hairenchant")
+    if reroll_option and reroll_option:IsVisible() == 1 and high_hairenchant and high_hairenchant:IsVisible() == 1 then
+        Mini_addons_hair_enchant_place(reroll_option, high_hairenchant)
+    end
+end
+
 hair_enchant_open_advanced = function()
     local high_hairenchant = ui.GetFrame("high_hairenchant")
     if high_hairenchant == nil then
@@ -20,17 +38,12 @@ hair_enchant_open_advanced = function()
     AUTO_CAST(reroll_option)
     reroll_option:SetSkinName("test_Item_tooltip_equip")
     reroll_option:SetGravity(ui.RIGHT, ui.TOP) -- ui.GetClientInitialWidth() 1920が取れるui.GetSceneWidt()今の横幅 結構nilになったりする。信頼性低いui.GetRatioWidth()=ui.GetSceneWidth()/ui.GetClientInitialWidth()
-    -- 素の付与ウィンドウの左隣へ付ける。新しい素(enchantchip.lua の CLIENT_ENCHANTCHIP)は
+    -- 素の付与ウィンドウの左隣へ付ける(Mini_addons_hair_enchant_place)。新しい素(enchantchip.lua の CLIENT_ENCHANTCHIP)は
     -- 付与ウィンドウを SetMargin(0, 65, inventory:GetWidth(), 0) でインベントリの左に置くので、
     -- その右マージン + 付与ウィンドウの幅(素の layout が 514 に揃える)を右マージンにする。
     -- 以前は固定の 905 だったが、窓の幅が変わったので素の値から決める
-    local margin = reroll_option:GetMargin()
-    local base_margin = high_hairenchant:GetMargin()
-    local right = base_margin.right + high_hairenchant:GetWidth() + 5
-    reroll_option:SetMargin(margin.left, margin.top, right, margin.bottom)
+    Mini_addons_hair_enchant_place(reroll_option, high_hairenchant)
     reroll_option:SetPos(reroll_option:GetX(), high_hairenchant:GetY())
-    core_g.vlog("mini_addons: ヘアエンチャント 高度な設定の位置(右マージン %d = 素の右マージン %d + 幅 %d + 5 / y=%d)",
-        right, base_margin.right, high_hairenchant:GetWidth(), high_hairenchant:GetY())
     reroll_option:SetLayerLevel(100)
     -- **窓の余白(タイトル部分)でクリックが素通りしないようにする。**
     -- これが無いと、コントロールの載っていない所を押したときにクリックが後ろへ抜けて、
