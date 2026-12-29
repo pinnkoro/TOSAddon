@@ -108,24 +108,20 @@ function No_check_clear_inv_rbtn(owner)
     end
 end
 
--- 連続使用・ゴミ箱の窓をインベントリの左隣に置く。
--- 以前は画面の右端から 510 の位置に固定していたが、2026-12-25 の作り直しでインベントリの幅が
--- 広がり(Another Inventory でも同じ幅)、窓がインベントリに重なるようになった。幅は実物から取る。
--- インベントリは開くときに右から滑り込むので、途中の GetX ではなく右端に寄った後の位置も見る
--- (cc_helper_status.lua の Cc_helper_status_place と同じ考え方)。
-function No_check_place_beside_inventory(frame, y)
-    local screen_w = ui.GetClientInitialWidth()
-    local right = screen_w - 510
-    local inventory = ui.GetFrame("inventory")
-    if inventory and inventory:IsVisible() == 1 then
-        right = math.min(inventory:GetX(), screen_w - inventory:GetWidth())
+-- 連続使用・ゴミ箱の窓の y(インベントリの左隣に置く。g.place_beside_inventory)
+g.NO_CHECK_BESIDE_Y = {
+    no_check_use = 300,
+    no_check_delete = 100
+}
+
+-- インベントリの幅が変わったとき(g.INV_WIDTH_FOLLOWERS)
+function No_check_on_width()
+    for key, y in pairs(g.NO_CHECK_BESIDE_Y) do
+        local frame = ui.GetFrame(addon_name_lower .. key)
+        if frame and frame:IsVisible() == 1 then
+            g.place_beside_inventory(frame, y)
+        end
     end
-    local x = math.max(right - frame:GetWidth() - 10, 0)
-    frame:SetGravity(ui.LEFT, ui.TOP)
-    frame:SetMargin(0, 0, 0, 0)
-    frame:SetPos(x, y)
-    g.vlog("no_check: %s をインベントリの左隣へ: x=%d y=%d (inventory 左端=%d 画面幅=%d)", frame:GetName(), x, y,
-        right, screen_w)
 end
 
 -- アイテム連続使用
@@ -136,7 +132,7 @@ function No_check_continuous_use_frame(frame, ctrl, str, num)
     g.block_click_through(no_check_use)
     no_check_use:SetSkinName("test_win_lastpopup")
     no_check_use:Resize(300, 300)
-    No_check_place_beside_inventory(no_check_use, 300)
+    g.place_beside_inventory(no_check_use, g.NO_CHECK_BESIDE_Y.no_check_use)
     no_check_use:RemoveAllChild()
     no_check_use:ShowWindow(1)
     -- ESC は × ボタンと同じ閉じ方にする(インベントリの右クリック割り当ても戻す)。
@@ -216,7 +212,7 @@ function No_check_delete_item_frame()
     no_check_delete:SetSkinName("test_frame_low")
     no_check_delete:SetLayerLevel(100)
     no_check_delete:Resize(300, 698)
-    No_check_place_beside_inventory(no_check_delete, 100)
+    g.place_beside_inventory(no_check_delete, g.NO_CHECK_BESIDE_Y.no_check_delete)
     no_check_delete:RemoveAllChild()
     local title = no_check_delete:CreateOrGetControl('richtext', 'title', 10, 15, 0, 0)
     AUTO_CAST(title)

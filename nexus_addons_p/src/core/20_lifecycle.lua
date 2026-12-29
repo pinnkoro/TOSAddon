@@ -1352,6 +1352,7 @@ function _nexus_addons_p_GAME_START_3SEC(_nexus_addons_p, msg)
         return
     end
     _nexus_addons_p_init_addons(false, nil, _nexus_addons_p)
+    g.inventory_width_init()
     g.register_msg('FPS_UPDATE', '_nexus_addons_p_update_frames')
 end
 

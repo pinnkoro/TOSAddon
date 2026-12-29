@@ -751,6 +751,24 @@ function Cc_helper_inventory_btn_init()
     g.inventory_toolbar_layout()
 end
 
+-- 設定窓をインベントリ(画面の右端に付く)の左隣に置く。以前は右から 510 の決め打ちで、
+-- 2026-12-25 の新しいインベントリ(幅 690)ではインベントリに被った
+function Cc_helper_setting_place(cch_setting)
+    local inventory = ui.GetFrame("inventory")
+    local inv_w = (inventory and inventory:GetWidth() > 0) and inventory:GetWidth() or 500
+    local rect = cch_setting:GetMargin()
+    cch_setting:SetMargin(0, 370, inv_w + 10, rect.bottom)
+    g.vlog("[CCH] 設定窓の位置: 右から %d (インベントリの幅 %d)", inv_w + 10, inv_w)
+end
+
+-- インベントリの幅が変わったとき(g.INV_WIDTH_FOLLOWERS)
+function Cc_helper_setting_on_width()
+    local cch_setting = ui.GetFrame(addon_name_lower .. "cch_setting")
+    if cch_setting and cch_setting:IsVisible() == 1 then
+        Cc_helper_setting_place(cch_setting)
+    end
+end
+
 function Cc_helper_setting_tab_create(cch_setting)
     local cur = g.cc_helper_settings[g.cid].current or 1
     for n = 1, g.cc_helper_set_count do
@@ -778,13 +796,7 @@ function Cc_helper_setting_frame_init(frame)
     cch_setting:SetSkinName("test_frame_low")
     cch_setting:SetLayerLevel(93)
     cch_setting:SetGravity(ui.RIGHT, ui.TOP)
-    -- インベントリ(画面の右端に付く)の左隣に置く。以前は右から 510 の決め打ちで、
-    -- 2026-12-25 の新しいインベントリ(幅 690)ではインベントリに被った
-    local inventory = ui.GetFrame("inventory")
-    local inv_w = (inventory and inventory:GetWidth() > 0) and inventory:GetWidth() or 500
-    local rect = cch_setting:GetMargin()
-    cch_setting:SetMargin(0, 370, inv_w + 10, rect.bottom)
-    g.vlog("[CCH] 設定窓の位置: 右から %d (インベントリの幅 %d)", inv_w + 10, inv_w)
+    Cc_helper_setting_place(cch_setting)
     cch_setting:Resize(310, 520)
     cch_setting:SetTitleBarSkin("None")
     cch_setting:EnableHittestFrame(1)

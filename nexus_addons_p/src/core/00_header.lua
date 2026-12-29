@@ -1909,7 +1909,7 @@ end
 -- ===== インベントリのタイトル帯に並べるアドオンのボタン =====
 -- 2026-12-25 のパッチでインベントリが作り直され、各アドオンが置いていた y=345 前後
 -- (旧来の装備欄の下の帯)はバッグのスロットの真ん中になった。空いている所が無いので、
--- タイトル帯(高さ 44。左に「インベントリ」の見出し、右に ? と ×)の空きへ右から詰めて並べる。
+-- タイトル帯(高さ 44。左に「インベントリ」の見出し、右に素のボタン)の空きへ右から詰めて並べる。
 --
 -- 使い方: ボタンを作る / 消す / 出し入れした後に g.inventory_toolbar_layout() を呼ぶ。
 -- 並びは g.INV_TOOLBAR_ORDER の順(左から)。在って見えているものだけを詰める。
@@ -1923,8 +1923,10 @@ g.INV_TOOLBAR_ORDER = {
     "btn_pic", -- aethergem_manager
     "no_check_btn" -- no_check
 }
-g.INV_TOOLBAR_RIGHT_MARGIN = 92 -- ? ボタン(右から 50、幅 34)の左に 8 空ける
-g.INV_TOOLBAR_LEFT_LIMIT = 250 -- 見出し「インベントリ」(x=46、幅 200)に被らない所まで
+-- 素のボタンは右から × / ? / 設定(invSettingButton。2026-12-29 のパッチで増えた。右から 88、幅 34)。その左に 8 空ける
+g.INV_TOOLBAR_RIGHT_MARGIN = 130
+g.INV_TOOLBAR_TITLE_X = 46 -- 見出し「インベントリ」(title)の左端
+g.INV_TOOLBAR_TITLE_GAP = 10
 g.INV_TOOLBAR_GAP = 4
 g.INV_TOOLBAR_TITLE_H = 44
 
@@ -1934,6 +1936,21 @@ function g.inventory_toolbar_layout()
         return
     end
     local right = inventory:GetWidth() - g.INV_TOOLBAR_RIGHT_MARGIN
+    -- 見出しに被るなら見出しを隠す。インベントリの幅は 3 段階(設定ボタンで 501 / 690 / 942)で、
+    -- 「狭く」ではボタンが 6 個くらいから見出しと並べられない
+    local total = 0
+    for _, name in ipairs(g.INV_TOOLBAR_ORDER) do
+        local ctrl = inventory:GetChild(name)
+        if ctrl and ctrl:IsVisible() == 1 then
+            total = total + ctrl:GetWidth() + g.INV_TOOLBAR_GAP
+        end
+    end
+    local title = inventory:GetChild("title")
+    if title then
+        AUTO_CAST(title)
+        local title_right = g.INV_TOOLBAR_TITLE_X + title:GetTextWidth() + g.INV_TOOLBAR_TITLE_GAP
+        title:ShowWindow((total > 0 and right - total < title_right) and 0 or 1)
+    end
     local placed = {}
     for i = #g.INV_TOOLBAR_ORDER, 1, -1 do
         local name = g.INV_TOOLBAR_ORDER[i]
@@ -1941,8 +1958,8 @@ function g.inventory_toolbar_layout()
         if ctrl and ctrl:IsVisible() == 1 then
             local w, h = ctrl:GetWidth(), ctrl:GetHeight()
             local x = right - w
-            if x < g.INV_TOOLBAR_LEFT_LIMIT then
-                g.vlog("{#FF6347}インベントリのボタン: %s がタイトル帯に収まらない(x=%d)。見出しに被る{/}", name, x)
+            if x < 0 then
+                g.vlog("{#FF6347}インベントリのボタン: %s がタイトル帯に収まらない(x=%d){/}", name, x)
             end
             ctrl:SetPos(x, math.floor((g.INV_TOOLBAR_TITLE_H - h) / 2) + 1)
             right = x - g.INV_TOOLBAR_GAP
@@ -1950,9 +1967,88 @@ function g.inventory_toolbar_layout()
         end
     end
     local summary = table.concat(placed, " ")
+    if summary ~= "" then
+        summary = string.format("幅 %d 見出し %s %s", inventory:GetWidth(),
+            title and title:IsVisible() == 1 and "あり" or "なし", summary)
+    end
     if g.inventory_toolbar_last ~= summary then
         g.inventory_toolbar_last = summary
         g.vlog("インベントリのボタンをタイトル帯へ並べた: %s", summary ~= "" and summary or "(なし)")
+    end
+end
+
+-- ===== インベントリの幅に合わせる =====
+-- 2026-12-29 のパッチで、素のインベントリの幅を開いたまま変えられるようになった(タイトル帯の設定ボタン。
+-- 素の inventory_setting.lua。1 段 7 / 10 / 14 枠)。隣に置く窓は、開いたときだけでなく幅が変わったときも置き直す。
+
+-- インベントリの左端の x(画面の右に寄りきった後の位置)。
+-- 開くときに右から滑り込み、幅を変えた直後の GetX も古いことがあるので、GetX は見ずに幅と右の余白から出す
+-- (素の lib_inventory.lua の INVENTORY_ATTACH_SIDE_FRAME と同じ考え方。滑り込みの間は余白が負になる)。
+function g.inventory_left()
+    local screen_w = ui.GetClientInitialWidth()
+    local inventory = ui.GetFrame("inventory")
+    if not inventory then
+        return screen_w
+    end
+    return screen_w - inventory:GetWidth() - math.max(g.INV_SCREEN_INSET, inventory:GetMargin().right)
+end
+g.INV_SCREEN_INSET = 4 -- 素が窓と画面の端の間に空ける幅
+
+-- 窓をインベントリの左隣に置く(インベントリが閉じていれば画面の右寄り)
+function g.place_beside_inventory(frame, y)
+    local inventory = ui.GetFrame("inventory")
+    local right = (inventory and inventory:IsVisible() == 1) and g.inventory_left() or
+                      (ui.GetClientInitialWidth() - 510)
+    local x = math.max(right - frame:GetWidth() - 10, 0)
+    frame:SetGravity(ui.LEFT, ui.TOP)
+    frame:SetMargin(0, 0, 0, 0)
+    frame:SetPos(x, y)
+    g.vlog("%s をインベントリの左隣へ: x=%d y=%d (インベントリの左端=%d)", frame:GetName(), x, y, right)
+end
+
+-- 幅が変わったときに呼ぶグローバル関数の名前。**隣に窓を置く機能を足したらここへ足す。**
+-- どれも、自分の窓が開いていなければ何もしないこと(機能の ON / OFF によらず呼ぶ)
+g.INV_WIDTH_FOLLOWERS = {"Another_inventory_on_width", "Another_inventory_cat_on_width",
+                         "Another_warehouse_setting_on_width", "Cc_helper_setting_on_width",
+                         "Cc_helper_status_on_width", "No_check_on_width", "Aethergem_manager_on_width",
+                         "Mini_addons_hair_enchant_on_width"}
+
+function g.inventory_width_init()
+    -- 保存してある幅は、ログイン後に初めて開いたときに反映される。ボタンだけ並べ直せばよい
+    -- (窓は開くときに今の幅を見る)
+    if type(INV_FIXED_FIT_ALL) == "function" then
+        g.setup_hook_and_event(g.addon, "INV_FIXED_FIT_ALL", "_nexus_addons_p_INV_FIXED_FIT_ALL", true)
+    end
+    -- 設定ボタンで幅を選んだとき。INV_FIXED_FIT_ALL はこの途中で呼ばれ、その後に素が見出しや
+    -- ヘアエンチャントの窓を直すので、追従は全部終わったここで行う
+    if type(INV_SETTING_CHOOSE_WIDTH) == "function" then
+        g.setup_hook_and_event(g.addon, "INV_SETTING_CHOOSE_WIDTH", "_nexus_addons_p_INV_SETTING_CHOOSE_WIDTH", true)
+    end
+end
+
+function _nexus_addons_p_INV_FIXED_FIT_ALL()
+    local inventory = ui.GetFrame("inventory")
+    if inventory and g.inventory_toolbar_width ~= inventory:GetWidth() then
+        g.inventory_toolbar_width = inventory:GetWidth()
+        g.inventory_toolbar_layout()
+    end
+end
+
+function _nexus_addons_p_INV_SETTING_CHOOSE_WIDTH()
+    local inventory = ui.GetFrame("inventory")
+    if not inventory or g.inventory_followed_width == inventory:GetWidth() then
+        return
+    end
+    g.inventory_followed_width = inventory:GetWidth()
+    g.vlog("インベントリの幅が %d になった(左端 %d)", inventory:GetWidth(), g.inventory_left())
+    g.inventory_toolbar_layout()
+    for _, name in ipairs(g.INV_WIDTH_FOLLOWERS) do
+        if type(_G[name]) == "function" then
+            local ok, err = pcall(_G[name])
+            if not ok then
+                g.vlog("{#FF6347}インベントリの幅に合わせる %s で失敗 %s{/}", name, tostring(err))
+            end
+        end
     end
 end
 
