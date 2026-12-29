@@ -224,6 +224,11 @@ jobs:
       - name: Inventory width
         run: luajit docs/tests/test_inventory_width.lua
 
+      # Instant CC のバラックでの待ち方。層の切り替えを送り直しすぎると、読み込みが終わらず
+      # キャラを選べない（実機でも毎回は起きないので、触っただけでは気付けない）。
+      - name: instant_cc の待ち方テスト
+        run: luajit docs/tests/test_instant_cc.lua
+
       # .ipf の暗号化は Python 実装（docs/ipf_crypt.py）に置き換えてある。実際に配布した
       # .ipf を復号し、raw deflate 展開してテーブル記載の平文 CRC32 と一致するかを見る
       # （テーブルは暗号化されないので、暗号実装を経由しない独立オラクルになる）。
