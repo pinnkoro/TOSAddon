@@ -572,7 +572,6 @@
     "_UI_CHAT": {"used_by": ["addons/boss_action_monitor/boss_action_monitor.lua", "addons/revival_timer/revival_timer.lua"], "our_arities": [1], "kind": "client_lua", "params": ["msg"], "defined_in": "uiscp/chat.lua"},
     "account_warehouse.get_max_slot_per_tab": {"used_by": ["core/00_header.lua"], "our_arities": [0], "kind": "client_lua", "params": [], "defined_in": "script/sharedscript.lua"},
     "account_warehouse.get_max_tab": {"used_by": ["core/00_header.lua"], "our_arities": [0], "kind": "client_lua", "params": [], "defined_in": "script/sharedscript.lua"},
-    "app.BarrackToLogin": {"used_by": ["addons/instant_cc/instant_cc.lua"], "our_arities": [0], "kind": "external", "vanilla_calls": 0, "vanilla_mentions": 0, "vanilla_arities": []},
     "app.RequestChannelTraffics": {"used_by": ["addons/mini_addons/channel/channel_frame.lua"], "our_arities": [0], "kind": "native", "vanilla_calls": 1, "vanilla_mentions": 1, "vanilla_arities": [0], "in_exe": true},
     "barrack.GetBarrackPCInfoByCID": {"used_by": ["addons/instant_cc/instant_cc.lua", "addons/other_character_skill_list/other_character_skill_list.lua"], "our_arities": [1], "kind": "native", "vanilla_calls": 2, "vanilla_mentions": 2, "vanilla_arities": [1], "in_exe": true},
     "barrack.GetGameStartAccount": {"used_by": ["addons/instant_cc/instant_cc.lua"], "our_arities": [0], "kind": "native", "vanilla_calls": 1, "vanilla_mentions": 1, "vanilla_arities": [0], "in_exe": true},
