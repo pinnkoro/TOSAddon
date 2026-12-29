@@ -42,9 +42,9 @@ g._nexus_addons_p_sections = {{
 g._nexus_addons_p = {{
     key = "aethergem_manager",
     category = "gear",
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 の新しいインベントリでボタンがバッグのスロットに重なっていたので、タイトル帯へ移しました",
-    updated_note_en = "The inventory button overlapped bag slots in the new inventory (2026-12-25), so it moved to the title bar",
+    updated = g.VER_NEXT,
+    updated_note_jp = "設定の窓が、インベントリの幅(狭く / 中間 / 広く)を変えると一緒に動くようにしました",
+    updated_note_en = "The settings window now follows the inventory width (narrow / medium / wide)",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
     data = {
@@ -92,9 +92,9 @@ g._nexus_addons_p = {{
     category = "storage",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
     -- (CLAUDE.md の「バージョン情報はリリース時にだけ上げる」。release-prep で実際の版へ置き換える)。
-    updated = "2.30.0",
-    updated_note_jp = "消費のその他から、以前のプレミアムの品物を「プレミアム」の小見出しへ分けました。出入庫の設定画面がインベントリに重ならないよう、幅をインベントリの左端までに収めました",
-    updated_note_en = "Former premium items are now split from Consume > Other into a Premium group. The item transfer settings window now fits left of the inventory",
+    updated = g.VER_NEXT,
+    updated_note_jp = "出入庫の設定画面が、インベントリの幅(狭く / 中間 / 広く)に合わせて列の数を変えるようにしました",
+    updated_note_en = "The item transfer settings window now changes its columns to fit the inventory width (narrow / medium / wide)",
     data = {
         use = 0,
         name = "Another Warehouse",
@@ -106,9 +106,9 @@ g._nexus_addons_p = {{
     key = "another_inventory",
     category = "storage",
     since = "2.29.0",
-    updated = "2.34.0",
-    updated_note_jp = "カテゴリの並び順を変えたり、自分でカテゴリを作って分類を割り当てたりできるようにしました(⚙ またはインベントリのボタンの右クリック)。右クリックで武器を装備するときに弾かれにくくしました",
-    updated_note_en = "You can now reorder categories, create your own and assign classes to them (gear button, or right-click the inventory button). Right-click equipping weapons is now rejected less often",
+    updated = g.VER_NEXT,
+    updated_note_jp = "カテゴリの並び順を変えたり、自分でカテゴリを作って分類を割り当てたりできるようにしました(⚙ またはインベントリのボタンの右クリック)。右クリックで武器を装備するときに弾かれにくくしました。インベントリの幅(狭く / 中間 / 広く)を変えると一覧も合わせて並べ直します",
+    updated_note_en = "You can now reorder categories, create your own and assign classes to them (gear button, or right-click the inventory button). Right-click equipping weapons is now rejected less often. The list now adapts to the inventory width (narrow / medium / wide)",
     data = {
         use = 0,
         name = "Another Inventory",
@@ -235,9 +235,9 @@ g._nexus_addons_p = {{
     key = "cc_helper",
     category = "char",
     -- 「更新」の印(g.badge_of)。**採番するまでは g.VER_NEXT を書くこと**
-    updated = "2.29.0",
-    updated_note_jp = "2026-12-25 の新しいインベントリでボタンがバッグのスロットに重なっていたので、タイトル帯へ移しました。倉庫を開いたままの搬入・搬出で倉庫が閉じる・途中で止まる・終了後に閉じる設定が効かない、を直しました。倉庫を開いている間、登録した物をいま装備できているかの一覧を出すようにしました",
-    updated_note_en = "The inventory button overlapped bag slots in the new inventory (2026-12-25), so it moved to the title bar. Fixed the storage closing or stalling during put / take-out, and the close-when-done option not closing it. While the team storage is open, a panel shows whether each registered item is equipped",
+    updated = g.VER_NEXT,
+    updated_note_jp = "設定の窓と装備の状態の窓が、インベントリの幅(狭く / 中間 / 広く)に合わせて動くようにしました。「広く」のとき、装備の状態は列を減らして収めます",
+    updated_note_en = "The settings and equipment status windows now follow the inventory width (narrow / medium / wide). With the wide inventory the status window uses fewer columns",
     data = {
         use = 0,
         name = "Character Change Helper",
@@ -487,9 +487,9 @@ g._nexus_addons_p = {{
 }, {
     key = "no_check",
     category = "misc",
-    updated = "2.33.0",
-    updated_note_jp = "設定画面を追加し、確認の省略などを項目ごとに ON / OFF できるようにしました（今までの機能は ON のままです）。女神の証ショップなどで、回数を変えたときの材料の自動登録と、確認画面を飛ばしてすぐ交換する機能も選べます（この 2 つは最初は OFF）",
-    updated_note_en = "Added a settings window where each feature can be turned ON / OFF (existing ones stay ON). In the exchange shops you can also turn on automatic material registration when the count changes, and trading at once without the confirmation (these two are OFF by default)",
+    updated = g.VER_NEXT,
+    updated_note_jp = "2026-12-29 のゲームのアップデートに合わせました。インベントリのタイトル欄に増えた設定ボタンとボタンが重ならないようにし、連続使用とゴミ箱の窓はインベントリの幅を変えると一緒に動きます",
+    updated_note_en = "Updated for the 2026-12-29 game update. The title bar button no longer overlaps the new settings button, and the continuous use / trash windows follow the inventory width",
     data = {
         use = 0,
         name = "No Check",

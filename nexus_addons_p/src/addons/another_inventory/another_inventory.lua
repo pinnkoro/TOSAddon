@@ -54,7 +54,9 @@ g.AINV_EQUIP_SPLIT = 6 -- 装備の枠と一覧の間の隙間
 -- {set=n} は武器セットのボタン(右クリックで装備する武器をどちらのセットへ入れるか)。
 -- {from=...} はもう一方の入れ物の部位を借りて並べる(装備の段にヘアコスを出す)。借りた入れ物は
 -- その部位のぶんの大きさだけにして重ね、ほかの部品は隠す(入れ物は hittestbox=false なので下の枠の邪魔をしない)。
--- 装備(gbox_Equipped の中)と外見(gbox_Dressed の中)を、左のボタンで切り替える
+-- 装備(gbox_Equipped の中)と外見(gbox_Dressed の中)を、左のボタンで切り替える。
+-- rows は 2 段。インベントリの幅を「狭く」にすると枠が小さくなりすぎるので、3 段の compact に替える
+-- (どちらの並びも、装備と外見で段の数をそろえる。切り替えても下の一覧の位置が動かないように)
 g.AINV_EQUIP_VIEWS = {
     equip = {
         box = "gbox_Equipped",
@@ -72,12 +74,29 @@ g.AINV_EQUIP_VIEWS = {
             from = "gbox_Dressed",
             spots = {"HAT", "HAT_T", "HAT_L"}
         }},
-                {"EARRING", "NECK", "RING1", "RING2", "SEAL", "|", "CORE", "ARK", "SHOULDER", "BELT", "RELIC"}}
+                {"EARRING", "NECK", "RING1", "RING2", "SEAL", "|", "CORE", "ARK", "SHOULDER", "BELT", "RELIC"}},
+        compact = {{{
+            set = 1
+        }, {
+            box = "WEAPON_bg",
+            spots = {"RH", "LH"}
+        }, {
+            set = 2
+        }, {
+            box = "SW_bg",
+            spots = {"RH_SUB", "LH_SUB"}
+        }, "|", {
+            from = "gbox_Dressed",
+            spots = {"HAT", "HAT_T", "HAT_L"}
+        }}, {"SHIRT", "PANTS", "GLOVES", "BOOTS", "|", "SHOULDER", "BELT", "RELIC"},
+                   {"EARRING", "NECK", "RING1", "RING2", "SEAL", "|", "CORE", "ARK"}}
     },
     look = {
         box = "gbox_Dressed",
         rows = {{"HAT", "HAT_T", "HAT_L", "|", "HAIR", "LENS"},
-                {"OUTER", "ARMBAND", "|", "SPECIALCOSTUME", "WING", "EFFECTCOSTUME", "DOLL"}}
+                {"OUTER", "ARMBAND", "|", "SPECIALCOSTUME", "WING", "EFFECTCOSTUME", "DOLL"}},
+        compact = {{"HAT", "HAT_T", "HAT_L", "|", "HAIR", "LENS"}, {"OUTER", "ARMBAND"},
+                   {"SPECIALCOSTUME", "WING", "EFFECTCOSTUME", "DOLL"}}
     }
 }
 g.AINV_EQUIP_VIEW_ORDER = {"equip", "look"}
@@ -439,10 +458,18 @@ function Another_inventory_sysmenu_overlap(inventory, full)
     return cut
 end
 
--- 解像度が変わったとき、素が窓を画面の高さいっぱいに戻すので、一覧を出していれば縮め直す
+-- インベントリの幅が変わったとき(g.INV_WIDTH_FOLLOWERS)。一覧を新しい幅で並べ直す
+function Another_inventory_on_width()
+    if Another_inventory_active() and g.settings.another_inventory.list_mode == 1 and
+        Another_inventory_view_visible() then
+        Another_inventory_show(true)
+    end
+end
+
+-- 解像度やシステムメニューの位置が変わったとき、素が窓の高さを決め直すので、一覧を出していれば合わせ直す
 function Another_inventory_INV_FIXED_FIT_ALL(frame, msg)
     local _, fit_msg = g.get_event_args(msg)
-    if fit_msg ~= "CHANGE_RESOLUTION" or not Another_inventory_active() or
+    if (fit_msg ~= "CHANGE_RESOLUTION" and fit_msg ~= "HUD_MENU_MOVED") or not Another_inventory_active() or
         g.settings.another_inventory.list_mode ~= 1 or not Another_inventory_view_visible() then
         return
     end
@@ -500,8 +527,9 @@ end
 -- 左に「装備」「外見」のボタンを置き、選んだほうの入れ物(gbox_Equipped / gbox_Dressed)だけを出す
 function Another_inventory_equip_panel(root, w)
     local x0 = g.AINV_EQUIP_TAB_W + 4
-    local s, gap = Another_inventory_equip_slot_size(w - x0), g.AINV_EQUIP_GAP
-    local h = gap + 2 * (s + gap) + gap
+    local s, layout = Another_inventory_equip_slot_size(w - x0)
+    local gap = g.AINV_EQUIP_GAP
+    local h = gap + #g.AINV_EQUIP_VIEWS.equip[layout] * (s + gap) + gap
     -- 装備の枠の下地。一覧(茶色)より暗い色にして分ける。素の部品より先に作って下に敷く
     -- (バッグ表示へ戻すと素の部品だけ外すので、作り直したときも素の部品が上に来る)
     local bg = root:CreateOrGetControl("groupbox", g.AINV_EQUIP_BG, 0, 0, w, h)
@@ -537,7 +565,7 @@ function Another_inventory_equip_panel(root, w)
             -- 素の入れ物はスクロールバー付き。詰め直すと隠した部品のぶん中身が大きくなりスクロールが出る
             box:EnableScrollBar(0)
             box:SetScrollPos(0)
-            local n, borrow = Another_inventory_equip_layout(box, def.rows, w - x0)
+            local n, borrow = Another_inventory_equip_layout(box, def[layout], w - x0)
             placed = placed + (key == current and n or 0)
             if key == current then
                 borrowed = borrow
@@ -611,20 +639,27 @@ function Another_inventory_equip_row_measure(row)
 end
 
 -- 枠の大きさ。どの段も幅 w に収まる大きさ(上限 g.AINV_EQUIP_SLOT)にそろえる。
--- 装備の段にヘアコスを足すと、上限の大きさでは 1 段に収まらない
+-- 装備の段にヘアコスを足すと、上限の大きさでは 1 段に収まらない。
+-- 2 段(rows)で下限より小さくなるなら 3 段(compact)で測り直す。使う並びの名前も返す
 function Another_inventory_equip_slot_size(w)
-    local s = g.AINV_EQUIP_SLOT
-    for _, def in pairs(g.AINV_EQUIP_VIEWS) do
-        for _, row in ipairs(def.rows) do
-            local slots, fixed = Another_inventory_equip_row_measure(row)
-            if slots > 0 then
-                s = math.min(s, math.floor((w - fixed) / slots) - g.AINV_EQUIP_GAP)
+    local s, layout
+    for _, name in ipairs({"rows", "compact"}) do
+        s, layout = g.AINV_EQUIP_SLOT, name
+        for _, def in pairs(g.AINV_EQUIP_VIEWS) do
+            for _, row in ipairs(def[name]) do
+                local slots, fixed = Another_inventory_equip_row_measure(row)
+                if slots > 0 then
+                    s = math.min(s, math.floor((w - fixed) / slots) - g.AINV_EQUIP_GAP)
+                end
             end
+        end
+        if s >= g.AINV_EQUIP_SLOT_MIN then
+            break
         end
     end
     s = math.max(g.AINV_EQUIP_SLOT_MIN, s)
     g.another_inventory_equip_s = s
-    return s
+    return s, layout
 end
 
 -- 1 つの入れ物の中を、rows の並びへ詰め直す。置いた部位の数と、借りる部位({from=...})の置き場所を返す。
@@ -1413,7 +1448,7 @@ function Another_inventory_build(view, to_top)
         end
     end
     -- 並べる
-    -- 列の数は素と同じ(10)。左の列のぶん幅が減るので、枠の大きさを幅に合わせて縮める(素は 60)
+    -- 列の数は素と同じ(インベントリの幅の設定で 7 / 10 / 14)。左の列のぶん幅が減るので、枠の大きさを幅に合わせて縮める(素は 60)
     local cols = tonumber(inventory:GetUserConfig("TREE_COL_COUNT")) or 10
     local spc = 3
     local width = view:GetWidth() - g.AINV_SCROLL_W

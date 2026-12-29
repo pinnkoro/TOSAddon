@@ -220,6 +220,10 @@ jobs:
       - name: another_inventory の右クリック装備の部位テスト
         run: luajit docs/tests/test_another_inventory_weapon.lua
 
+      # インベントリの幅(狭く / 中間 / 広く)ごとに、タイトル帯のボタンと隣の窓が収まるか。
+      - name: Inventory width
+        run: luajit docs/tests/test_inventory_width.lua
+
       # .ipf の暗号化は Python 実装（docs/ipf_crypt.py）に置き換えてある。実際に配布した
       # .ipf を復号し、raw deflate 展開してテーブル記載の平文 CRC32 と一致するかを見る
       # （テーブルは暗号化されないので、暗号実装を経由しない独立オラクルになる）。

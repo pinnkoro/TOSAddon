@@ -548,7 +548,7 @@ function Another_inventory_cat_open()
     local x, y = g.settings_frame_pos(w, h)
     local inventory = ui.GetFrame("inventory")
     if inventory and inventory:IsVisible() == 1 then
-        x = math.max(0, math.min(x, ui.GetClientInitialWidth() - inventory:GetWidth() - w - 10))
+        x = math.max(0, math.min(x, g.inventory_left() - w - 10))
     end
     frame:SetPos(x, y)
     if not Another_inventory_cat_exists(g.another_inventory_cat_selected) then
@@ -558,6 +558,16 @@ function Another_inventory_cat_open()
     frame:ShowWindow(1)
     g.esc_register(name, "Another_inventory_cat_close")
     g.vlog("another_inventory: カテゴリの設定を開いた(%dx%d / 位置 %d,%d)", w, h, x, y)
+end
+
+-- インベントリの幅が変わったとき(g.INV_WIDTH_FOLLOWERS)。被るぶんだけ左へ寄せる
+function Another_inventory_cat_on_width()
+    local frame = Another_inventory_cat_frame()
+    local inventory = ui.GetFrame("inventory")
+    if frame and frame:IsVisible() == 1 and inventory and inventory:IsVisible() == 1 then
+        local x = math.min(frame:GetX(), g.inventory_left() - frame:GetWidth() - 10)
+        frame:SetPos(math.max(0, x), frame:GetY())
+    end
 end
 
 -- × と ESC。打ちかけの名前も保存する
