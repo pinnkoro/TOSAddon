@@ -380,6 +380,9 @@ g._nexus_addons_p = {{
 }, {
     key = "instant_cc",
     category = "char",
+    updated = "2.35.1",
+    updated_note_jp = "キャラクターの自動取得に失敗しやすくなっていたので、バラックの読み込みを待つようにしました",
+    updated_note_en = "Character selection often failed, so it now waits for the barrack to load",
     data = {
         use = 0,
         name = "Instant CC",

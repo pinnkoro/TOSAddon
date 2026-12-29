@@ -1,6 +1,6 @@
 -- Instant CC ここから
 g.instant_cc = {
-    retry = nil,
+    wait = nil,
     do_cc = nil,
     layer = 1
 }
@@ -30,7 +30,7 @@ function instant_cc_on_init()
         Instant_cc_load_settings()
     end
     g.instant_cc.do_cc = nil
-    g.instant_cc.retry = nil
+    g.instant_cc.wait = nil
     _G["norisan"] = _G["norisan"] or {}
     _G["norisan"]["HOOKS"] = _G["norisan"]["HOOKS"] or {}
     if not _G["norisan"]["HOOKS"]["BARRACK_START_FRAME_OPEN"] then
@@ -253,46 +253,75 @@ function Instant_cc_BARRACK_START_FRAME_OPEN(...)
     local barrack_gamestart = ui.GetFrame("barrack_gamestart")
     local hidelogin = GET_CHILD_RECURSIVELY(barrack_gamestart, "hidelogin")
     hidelogin:SetCheck(1)
-    if g.instant_cc.do_cc and not g.instant_cc.retry then
-        g.instant_cc.retry = 0
-        barrack_gamestart:RunUpdateScript("Instant_cc_start", 0.2)
+    if g.instant_cc.do_cc then
+        g.instant_cc.wait = g.instant_cc.wait or {
+            tick = 0
+        }
+        -- 層を切り替えている間に素がこの窓を閉じて開き直すことがあるので、待っている途中なら掛け直す
+        if not g.instant_cc.wait.entered then
+            barrack_gamestart:StopUpdateScript("Instant_cc_poll")
+            barrack_gamestart:RunUpdateScript("Instant_cc_poll", 0.2)
+        end
     end
     return result
 end
 
-function Instant_cc_start()
-    barrack.SelectBarrackLayer(g.instant_cc.do_cc.layer)
-    barrack.SelectCharacterByCID(g.instant_cc.do_cc.cid)
-    local barrack_gamestart = ui.GetFrame("barrack_gamestart")
-    barrack_gamestart:StopUpdateScript("Instant_cc_to_game")
-    barrack_gamestart:RunUpdateScript("Instant_cc_to_game", 0.2)
-end
+-- バラックで目的のキャラが選ばれるまでの待ち方。単位は Instant_cc_poll の回数(0.2 秒に 1 回)。
+--
+-- **層の切り替えを毎回送り直さないこと。** 以前は 0.2 秒ごとに層の切り替えからやり直し、
+-- キャラ数ぶん(15 人なら約 3 秒)で諦めていた。2026-12-29 のクライアントから高い確率で
+-- 間に合わなくなった。素の画面も、層を切り替えたら最大 5 秒は次の切り替えを受け付けない
+-- (barrack_charlist.lua の SELECT_BARRACK_LAYER)ので、送り直しはそれに合わせる。
+g.instant_cc.layer_ticks = 25 -- 5 秒
+g.instant_cc.select_ticks = 5 -- 1 秒
+g.instant_cc.limit_ticks = 100 -- 20 秒
 
-function Instant_cc_retry()
-    g.instant_cc.retry = g.instant_cc.retry + 1
-    if g.instant_cc.retry > #g.instant_cc_sorted_list then
-        app.BarrackToLogin()
+function Instant_cc_poll(barrack_gamestart)
+    local do_cc = g.instant_cc.do_cc
+    local wait = g.instant_cc.wait
+    if not do_cc or not wait or wait.entered then
+        return 0
+    end
+    wait.tick = wait.tick + 1
+    if wait.tick > g.instant_cc.limit_ticks then
+        g.vlog("[ICC] 時間切れ cid=%s layer=%s state=%s", tostring(do_cc.cid), tostring(do_cc.layer),
+            tostring(wait.state))
+        -- バラックに居るまま知らせる(ログイン画面へ戻すと、手動で選ぶのに入り直しになる)
+        g.instant_cc.do_cc = nil
+        g.instant_cc.wait = nil
         ui.SysMsg(g.lang == "Japanese" and
                       "キャラクターの自動取得に失敗しました{nl}手動で選択してください" or
                       "Failed to automatically retrieve the character{nl}Please select manually")
-        return
+        return 0
     end
-    Instant_cc_start()
-end
-
-function Instant_cc_to_game(barrack_gamestart)
-    local barrack_pc_info = barrack.GetBarrackPCInfoByCID(g.instant_cc.do_cc.cid)
-    if not barrack_pc_info then
-        Instant_cc_retry()
-        return
+    local loaded = barrack.GetBarrackPCInfoByCID(do_cc.cid) ~= nil
+    if wait.tick == 1 or (not loaded and wait.tick - wait.layer_tick >= g.instant_cc.layer_ticks) then
+        g.vlog("[ICC] 層を切り替える tick=%d cid=%s layer=%s loaded=%s", wait.tick, tostring(do_cc.cid),
+            tostring(do_cc.layer), tostring(loaded))
+        wait.layer_tick = wait.tick
+        barrack.SelectBarrackLayer(do_cc.layer)
+        return 1 -- 切り替えの結果は次の回に見る
     end
-    local barrack_start_char = barrack.GetGameStartAccount()
-    if not barrack_start_char or barrack_start_char:GetCID() ~= g.instant_cc.do_cc.cid then
-        Instant_cc_retry()
-        return
+    local start_char = loaded and barrack.GetGameStartAccount() or nil
+    local start_cid = start_char and start_char:GetCID() or nil
+    local state = not loaded and "未読込" or start_cid == do_cc.cid and "選択済" or "別のキャラを選択中"
+    if state ~= wait.state then
+        g.vlog("[ICC] %s tick=%d start_cid=%s", state, wait.tick, tostring(start_cid))
+        wait.state = state
     end
-    BARRACK_TO_GAME()
-    return 0
+    if not loaded then
+        return 1
+    end
+    if start_cid == do_cc.cid then
+        wait.entered = true
+        BARRACK_TO_GAME()
+        return 0
+    end
+    if not wait.select_tick or wait.tick - wait.select_tick >= g.instant_cc.select_ticks then
+        wait.select_tick = wait.tick
+        barrack.SelectCharacterByCID(do_cc.cid)
+    end
+    return 1
 end
 -- Instant CC ここまで
 
